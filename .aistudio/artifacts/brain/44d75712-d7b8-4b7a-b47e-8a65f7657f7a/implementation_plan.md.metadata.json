@@ -1,0 +1,6 @@
+{
+  "summary":  "Implementation plan covering (A) BeeSurf Web3 Wallet BIP-39/BIP-44 MetaMask-identical derivation, live multi-chain native + ERC-20 balances, Send/Receive/QR/+ Add Token modals, and Light/Dark adaptive glassmorphism UI; (B) WebView reCAPTCHA & Cloudflare optimization with clean Chrome UA and floating popup WebView modal; and (C) True Desktop Mode with viewport override injection and instant reload.",
+  "updatedAt":  "2026-12-02T10:44:40.261553715Z",
+  "requestFeedback":  true,
+  "userFacing":  true
+}

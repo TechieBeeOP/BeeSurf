@@ -1,0 +1,6 @@
+{
+  "summary": "Comprehensive upgrade plan for BeeSurf Browser covering: (1) True Matte Frosted Glass via Haze with live Translucency/Blur/Reflection sliders, (2) 6 optional Android 16 Liquid Glass widgets below Speed Dial with frosted gallery, (3) Address bar end-of-URL cursor fix, (4) Direct manual API keys for Gemini AI and OpenRouter Muse/Meta AI (removing Firebase AI Logic/App Check), (5) 1DM+ style Ad & Popup Blocker with master toggle, (6) Edge-to-edge Infinity Scroll with dynamic bar padding, (7) Clean long-press link/image context menu with Preview sheet and Base64/HTTP image saving, and (8) External app deep linking with native app confirmation prompt.",
+  "updatedAt": "2026-12-02T11:44:31.021335968Z",
+  "requestFeedback": true,
+  "userFacing": true
+}

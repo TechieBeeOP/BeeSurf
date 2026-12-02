@@ -1,0 +1,835 @@
+package com.example
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ai.AiAssistantMode
+import com.example.data.db.DownloadStatus
+import com.example.data.prefs.WallpaperOption
+import com.example.engine.UrlResolver
+import com.example.ui.browser.BrowserScreen
+import com.example.ui.features.AdBlockerScreen
+import com.example.ui.features.BookmarksScreen
+import com.example.ui.features.DAppConsentDialog
+import com.example.ui.features.DownloadsScreen
+import com.example.ui.features.ExtensionsScreen
+import com.example.ui.features.GeminiAssistantSheet
+import com.example.ui.features.HistoryScreen
+import com.example.ui.features.ProfileAndBackupSheet
+import com.example.ui.features.SiteSecuritySheet
+import com.example.ui.features.VideoGrabberPopupOverlay
+import com.example.ui.features.VideoGrabberScreen
+import com.example.ui.features.Web3WalletScreen
+import com.example.ui.glass.GlassTone
+import com.example.ui.glass.LiquidGlassSurface
+import com.example.ui.home.HomeScreen
+import com.example.ui.navigation.ActionMenuItemType
+import com.example.ui.navigation.AppsPowerToolsOverlay
+import com.example.ui.navigation.BottomGlassNavBar
+import com.example.ui.navigation.CenterActionMenuOverlay
+import com.example.ui.navigation.PowerToolAction
+import com.example.ui.navigation.TabsPopupOverlay
+import com.example.ui.settings.SettingsScreen
+import com.example.ui.tabs.VerticalTabManagerScreen
+import com.example.ui.theme.AccentOption
+import com.example.ui.theme.AppThemeMode
+import com.example.ui.theme.BeeSurfTheme
+import com.example.ui.theme.GlassWhite
+import com.example.ui.theme.LocalGlassStyle
+import com.example.ui.theme.LocalHazeState
+import com.example.viewmodel.AppScreen
+import com.example.viewmodel.BeeSurfViewModel
+import dev.chrisbanes.haze.HazeState
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: BeeSurfViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
+
+        handleExternalIntent(intent)
+
+        setContent {
+            BeeSurfAppRoot(viewModel = viewModel)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleExternalIntent(intent)
+    }
+
+    private fun handleExternalIntent(intent: Intent?) {
+        val dataUrl = intent?.dataString
+        if (intent?.action == Intent.ACTION_VIEW && !dataUrl.isNullOrBlank() && UrlResolver.isSafeBrowsableUrl(dataUrl)) {
+            viewModel.openUrlOrSearch(dataUrl, openInNewTab = true)
+        }
+    }
+}
+
+@Composable
+private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
+    val context = LocalContext.current
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+    val tabs by viewModel.tabs.collectAsStateWithLifecycle()
+    val closedTabs by viewModel.closedTabs.collectAsStateWithLifecycle()
+    val speedDial by viewModel.speedDial.collectAsStateWithLifecycle()
+    val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
+    val history by viewModel.history.collectAsStateWithLifecycle()
+    val downloads by viewModel.downloads.collectAsStateWithLifecycle()
+    val extensions by viewModel.extensions.collectAsStateWithLifecycle()
+    val filterRules by viewModel.filterRules.collectAsStateWithLifecycle()
+    val engineTabStates by viewModel.engineTabStates.collectAsStateWithLifecycle()
+    val activePopupWebView by viewModel.activePopupWebView.collectAsStateWithLifecycle()
+    val walletState by viewModel.walletState.collectAsStateWithLifecycle()
+    val aiAssistantState by viewModel.aiAssistantState.collectAsStateWithLifecycle()
+    val homeWidgetsState by viewModel.homeWidgetsState.collectAsStateWithLifecycle()
+
+    val clipboardManager = LocalClipboardManager.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val rootHazeState = remember { HazeState() }
+
+    LaunchedEffect(uiState.snackbarMessage) {
+        val msg = uiState.snackbarMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearSnackbar()
+        }
+    }
+
+    // Zero-permission Photo Picker for custom wallpaper
+    val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            viewModel.updateWallpaper(WallpaperOption.CUSTOM_URI.id, uri.toString())
+            viewModel.showMessage("Custom wallpaper applied")
+        }
+    }
+
+    // Zero-permission Photo Picker for profile avatar
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            viewModel.updateProfileAvatarUri(uri.toString())
+            viewModel.showMessage("Profile avatar updated")
+        }
+    }
+
+    // SAF picker for inspecting Chrome .crx / .zip extension packages
+    val extensionFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            viewModel.inspectAndAddExtensionFromUri(uri)
+        }
+    }
+
+    // SAF launchers for Local Profile JSON Export / Import
+    val exportBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) viewModel.exportProfileBackupToUri(uri)
+    }
+    val importBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.importProfileBackupFromUri(uri)
+    }
+
+    // System Voice Search launcher
+    val voiceSearchLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!spoken.isNullOrBlank()) {
+                viewModel.openUrlOrSearch(spoken)
+            }
+        }
+    }
+
+    // Runtime notification permission on Android 13+ for download progress alerts
+    val notifPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
+
+    // Optional coarse location permission requested only when the user taps GPS in Weather widget
+    val weatherLocationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            viewModel.fetchWeatherWithGps()
+        } else {
+            viewModel.showMessage("Location permission denied — pick a city manually")
+        }
+    }
+
+    fun requestWeatherGpsLocation() {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            viewModel.fetchWeatherWithGps()
+        } else {
+            weatherLocationLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
+    }
+
+    fun ensureDownloadNotifPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    val activeTab = tabs.firstOrNull { it.id == uiState.activeTabId } ?: tabs.firstOrNull()
+    val activeRenderState = activeTab?.let { engineTabStates[it.id] }
+    val activeTabDetectedMedia = uiState.detectedMediaByTab[uiState.activeTabId].orEmpty()
+    val activeTabFullMediaCount = remember(activeTabDetectedMedia) {
+        activeTabDetectedMedia.count { !it.isSmallPreview }
+    }
+    val pinnedExtensions = remember(extensions) {
+        extensions.filter { it.isEnabled && it.pinnedToToolbar }
+    }
+
+    // Global back handling for overlays & Browser history
+    BackHandler(
+        enabled = activePopupWebView != null ||
+            uiState.pendingExternalAppPrompt != null ||
+            uiState.longPressTarget != null ||
+            uiState.isVideoGrabberPopupOpen ||
+            uiState.isAiAssistantOpen ||
+            uiState.isActionMenuOpen ||
+            uiState.isTabsPopupOpen ||
+            uiState.isAppsDrawerOpen ||
+            uiState.isProfileSheetOpen ||
+            uiState.isSiteSecurityOpen ||
+            uiState.currentScreen != AppScreen.HOME
+    ) {
+        viewModel.navigateBack()
+    }
+
+    BeeSurfTheme(
+        themeMode = AppThemeMode.fromId(preferences.themeModeId),
+        accentOption = AccentOption.fromId(preferences.accentColorId),
+        translucency = preferences.glassTranslucency,
+        blurRadiusDp = preferences.glassBlurDp,
+        reflection = preferences.glassReflection
+    ) {
+        CompositionLocalProvider(LocalHazeState provides rootHazeState) {
+        val baseGlassStyle = LocalGlassStyle.current
+        val view = LocalView.current
+        val useLightSystemBars = when (uiState.currentScreen) {
+            AppScreen.HOME -> false // Home always displays photographic dark-scrim wallpaper
+            AppScreen.BROWSER -> activeRenderState?.isPageLight ?: !baseGlassStyle.isDark
+            else -> !baseGlassStyle.isDark
+        }
+        SideEffect {
+            val window = (context as? Activity)?.window ?: return@SideEffect
+            val insetsController = WindowCompat.getInsetsController(window, view)
+            insetsController.isAppearanceLightStatusBars = useLightSystemBars
+            insetsController.isAppearanceLightNavigationBars = useLightSystemBars
+        }
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            when (uiState.currentScreen) {
+                AppScreen.HOME -> {
+                    HomeScreen(
+                        preferences = preferences,
+                        speedDialItems = speedDial,
+                        widgetsState = homeWidgetsState,
+                        shouldFocusSearch = uiState.isSearchOmniboxFocused,
+                        isBlurredOverlayActive = uiState.isActionMenuOpen ||
+                            uiState.isTabsPopupOpen ||
+                            uiState.isAppsDrawerOpen ||
+                            uiState.isAiAssistantOpen,
+                        onConsumeSearchFocus = viewModel::consumeSearchFocus,
+                        onOpenSettings = { viewModel.navigateTo(AppScreen.SETTINGS) },
+                        onOpenProfile = { viewModel.setProfileSheetOpen(true) },
+                        onSubmitQuery = { viewModel.openUrlOrSearch(it) },
+                        onSelectSearchEngine = viewModel::updateSearchEngine,
+                        onVoiceSearchClick = {
+                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
+                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to search in BeeSurf")
+                            }
+                            runCatching { voiceSearchLauncher.launch(intent) }
+                                .onFailure { viewModel.showMessage("Voice recognition is not available on this device") }
+                        },
+                        onVisualSearchClick = {
+                            viewModel.openUrlOrSearch("https://lens.google.com/upload")
+                        },
+                        onShortcutClick = { shortcut -> viewModel.openUrlOrSearch(shortcut.url) },
+                        onAddShortcut = viewModel::addSpeedDialShortcut,
+                        onUpdateShortcut = viewModel::updateSpeedDialShortcut,
+                        onDeleteShortcut = viewModel::deleteSpeedDialShortcut,
+                        onMoveShortcut = viewModel::moveSpeedDialOrder,
+                        onAddWidget = viewModel::addHomeWidget,
+                        onRemoveWidget = viewModel::removeHomeWidget,
+                        onMoveWidget = viewModel::moveHomeWidget,
+                        onToggleClockVariant = viewModel::toggleClockAnalogMode,
+                        onSearchWeatherCities = viewModel::searchWeatherCities,
+                        onSelectWeatherCity = viewModel::selectWeatherCity,
+                        onRequestWeatherGps = ::requestWeatherGpsLocation,
+                        onRefreshWeather = viewModel::refreshWeather,
+                        onUpdateQuickEvent = viewModel::updateQuickEvent,
+                        onUpdateDockShortcut = viewModel::updateDockShortcut
+                    )
+                }
+
+                AppScreen.BROWSER -> {
+                    BrowserScreen(
+                        activeTab = activeTab,
+                        renderState = activeRenderState,
+                        preferences = preferences,
+                        bookmarks = bookmarks,
+                        history = history,
+                        pinnedExtensions = pinnedExtensions,
+                        detectedMediaCount = activeTabFullMediaCount,
+                        activePopupWebView = activePopupWebView,
+                        onClosePopupWebView = viewModel::closePopupWebView,
+                        isBlurredOverlayActive = uiState.isActionMenuOpen ||
+                            uiState.isTabsPopupOpen ||
+                            uiState.isAppsDrawerOpen ||
+                            uiState.isAiAssistantOpen ||
+                            uiState.isVideoGrabberPopupOpen ||
+                            activePopupWebView != null,
+                        isChromeVisible = uiState.isBrowserChromeVisible ||
+                            uiState.isActionMenuOpen ||
+                            uiState.isTabsPopupOpen ||
+                            uiState.isAppsDrawerOpen,
+                        shouldFocusAddressBar = uiState.isSearchOmniboxFocused,
+                        longPressTarget = uiState.longPressTarget,
+                        pendingExternalAppPrompt = uiState.pendingExternalAppPrompt,
+                        onConsumeAddressFocus = viewModel::consumeSearchFocus,
+                        onVisibleBarInsetsChanged = viewModel::updateVisibleBarInsets,
+                        getTabWebView = viewModel::getOrCreateActiveTabView,
+                        onOpenProfile = { viewModel.setProfileSheetOpen(true) },
+                        onOpenSiteSecurity = { viewModel.setSiteSecurityOpen(true) },
+                        onOpenVideoGrabber = viewModel::openVideoGrabberPopup,
+                        onToggleBookmark = viewModel::toggleBookmarkForActivePage,
+                        onNavigateUrl = { viewModel.openUrlOrSearch(it) },
+                        onReloadOrStop = viewModel::reloadOrStopActiveTab,
+                        onOpenExtensions = { viewModel.navigateTo(AppScreen.EXTENSIONS) },
+                        onDismissLongPress = viewModel::dismissLongPress,
+                        onLongPressOpenInApp = viewModel::openUrlInExternalApp,
+                        onLongPressOpenNewTab = { url ->
+                            viewModel.dismissLongPress()
+                            viewModel.openUrlOrSearch(url, openInNewTab = true, isPrivate = false)
+                        },
+                        onLongPressOpenBackgroundTab = { url ->
+                            viewModel.dismissLongPress()
+                            viewModel.openUrlInBackgroundTab(url)
+                        },
+                        onLongPressOpenIncognitoTab = { url ->
+                            viewModel.dismissLongPress()
+                            viewModel.openUrlOrSearch(url, openInNewTab = true, isPrivate = true)
+                        },
+                        onLongPressCopyText = { text, label ->
+                            viewModel.dismissLongPress()
+                            clipboardManager.setText(AnnotatedString(text))
+                            viewModel.showMessage("$label copied to clipboard")
+                        },
+                        onLongPressSaveImage = { imageUrl ->
+                            ensureDownloadNotifPermission()
+                            viewModel.saveImageFromLongPress(imageUrl)
+                        },
+                        onConfirmExternalApp = viewModel::confirmExternalAppPrompt,
+                        onStayInBrowserForExternalApp = viewModel::stayInBrowserForExternalApp,
+                        onDismissExternalAppPrompt = viewModel::dismissExternalAppPrompt
+                    )
+                }
+
+                AppScreen.TABS -> {
+                    VerticalTabManagerScreen(
+                        tabs = tabs,
+                        closedTabs = closedTabs,
+                        activeTabId = uiState.activeTabId,
+                        showPrivate = uiState.showPrivateTabsInManager,
+                        onTogglePrivate = viewModel::setPrivateTabsFilter,
+                        onSelectTab = viewModel::selectTab,
+                        onCloseTab = viewModel::closeTab,
+                        onDuplicateTab = viewModel::duplicateTab,
+                        onMoveTab = viewModel::moveTabOrder,
+                        onNewTab = { isPriv -> viewModel.createNewTab(isPrivate = isPriv) },
+                        onRestoreClosedTab = viewModel::restoreClosedTab,
+                        onCloseAllPrivate = viewModel::closeAllPrivateTabs,
+                        onBack = { viewModel.navigateBack() }
+                    )
+                }
+
+                AppScreen.SETTINGS -> {
+                    SettingsScreen(
+                        preferences = preferences,
+                        engineCapabilities = viewModel.engineCapabilities,
+                        extensionCount = extensions.size,
+                        activeFilterRuleCount = filterRules.count { it.isEnabled },
+                        onBack = { viewModel.navigateBack() },
+                        onOpenProfileSheet = { viewModel.setProfileSheetOpen(true) },
+                        onPickCustomWallpaper = {
+                            wallpaperPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        onTranslucencyChange = viewModel::updateGlassTranslucency,
+                        onBlurChange = viewModel::updateGlassBlurDp,
+                        onReflectionChange = viewModel::updateGlassReflection,
+                        onThemeModeChange = viewModel::updateThemeMode,
+                        onAccentColorChange = viewModel::updateAccentColor,
+                        onWallpaperChange = { id -> viewModel.updateWallpaper(id) },
+                        onSpeedDialLayoutChange = viewModel::updateSpeedDialLayout,
+                        onToggleGreetingWidget = viewModel::updateShowGreetingWidget,
+                        onToggleSpeedDialWidget = viewModel::updateShowSpeedDialWidget,
+                        onSearchEngineChange = viewModel::updateSearchEngine,
+                        onWeb3ChainChange = viewModel::selectWeb3Network,
+                        onCustomRpcSave = {
+                            viewModel.updateCustomRpcUrl(it)
+                            viewModel.showMessage("Custom RPC preference saved")
+                        },
+                        onToggleDappInjection = viewModel::updateDappInjectionEnabled,
+                        onOpenWeb3Wallet = { viewModel.navigateTo(AppScreen.WEB3_WALLET) },
+                        onOpenExtensions = { viewModel.navigateTo(AppScreen.EXTENSIONS) },
+                        onToggleAdBlocker = viewModel::updateAdBlockerEnabled,
+                        onToggleHttpsOnly = viewModel::updateHttpsOnlyEnabled,
+                        onToggleDoNotTrack = viewModel::updateDoNotTrackEnabled,
+                        onToggleBlock3pCookies = viewModel::updateBlockThirdPartyCookies,
+                        onDohProviderChange = viewModel::updateDohProvider,
+                        onClearHistory = viewModel::clearHistory,
+                        onClearCacheAndCookies = { viewModel.clearCacheAndCookies(clearCookies = true) },
+                        onOpenAdBlocker = { viewModel.navigateTo(AppScreen.AD_BLOCKER) },
+                        onToggleWifiOnlyDownloads = viewModel::updateWifiOnlyDownloads,
+                        onToggleAutoDetectMedia = viewModel::updateAutoDetectMedia,
+                        onOpenDownloads = { viewModel.navigateTo(AppScreen.DOWNLOADS) },
+                        onOpenVideoGrabber = { viewModel.navigateTo(AppScreen.VIDEO_GRABBER) },
+                        onToggleAutoCaptcha = viewModel::updateAutoCaptchaEnabled,
+                        onCaptchaApiKeySave = {
+                            viewModel.updateCaptchaSolverApiKey(it)
+                            viewModel.showMessage("Captcha API key saved")
+                        }
+                    )
+                }
+
+                AppScreen.WEB3_WALLET -> {
+                    Web3WalletScreen(
+                        walletState = walletState,
+                        activeChainId = preferences.activeWeb3ChainId,
+                        onBack = { viewModel.navigateBack() },
+                        onCreateWallet = viewModel::createWallet,
+                        onImportMnemonic = viewModel::importWalletMnemonic,
+                        onImportPrivateKey = viewModel::importWalletPrivateKey,
+                        onImportWatchAddress = viewModel::importWatchOnlyAddress,
+                        onUnlock = viewModel::unlockWallet,
+                        onLock = viewModel::lockWallet,
+                        onDismissNewMnemonic = viewModel::clearNewlyCreatedMnemonic,
+                        onAddAccount = viewModel::addWalletAccount,
+                        onSelectAccount = viewModel::selectWalletAccount,
+                        onSelectNetwork = viewModel::selectWeb3Network,
+                        onRefreshRpc = { viewModel.refreshWalletRpcTelemetry() },
+                        onLookupErc20Metadata = viewModel::lookupErc20Metadata,
+                        onClearErc20Lookup = viewModel::clearErc20Lookup,
+                        onAddCustomToken = viewModel::addCustomErc20Token,
+                        onRemoveCustomToken = viewModel::removeCustomErc20Token,
+                        onEstimateSendGas = viewModel::estimateSendGas,
+                        onConfirmSend = viewModel::sendEvmTransaction,
+                        onClearSendTxState = viewModel::clearSendTxState,
+                        onResetVault = viewModel::resetVault,
+                        onOpenInBrowser = { url -> viewModel.openUrlOrSearch(url) },
+                        onNotify = viewModel::showMessage
+                    )
+                }
+
+                AppScreen.EXTENSIONS -> {
+                    ExtensionsScreen(
+                        extensions = extensions,
+                        capabilities = viewModel.engineCapabilities,
+                        onBack = { viewModel.navigateBack() },
+                        onPickExtensionArchive = {
+                            extensionFilePicker.launch(arrayOf("application/zip", "application/x-chrome-extension", "application/octet-stream", "*/*"))
+                        },
+                        onCreateUserScript = viewModel::createUserScriptExtension,
+                        onToggleEnabled = viewModel::setExtensionEnabled,
+                        onTogglePinned = viewModel::setExtensionPinned,
+                        onRemove = viewModel::removeExtension
+                    )
+                }
+
+                AppScreen.DOWNLOADS -> {
+                    DownloadsScreen(
+                        downloads = downloads,
+                        onBack = { viewModel.navigateBack() },
+                        onEnqueueManualUrl = { url, name ->
+                            ensureDownloadNotifPermission()
+                            viewModel.startDownload(url, name, "application/octet-stream")
+                        },
+                        onPause = viewModel.downloadManager::pauseDownload,
+                        onResume = viewModel.downloadManager::resumeDownload,
+                        onCancel = viewModel.downloadManager::cancelDownload,
+                        onDelete = viewModel.downloadManager::deleteDownloadRecord,
+                        onOpenFile = { entity ->
+                            if (!viewModel.downloadManager.openDownloadedFile(entity)) {
+                                viewModel.showMessage("No compatible viewer app found for ${entity.fileName}")
+                            }
+                        },
+                        onShareFile = { entity ->
+                            if (!viewModel.downloadManager.shareDownloadedFile(entity)) {
+                                viewModel.showMessage("Unable to share ${entity.fileName}")
+                            }
+                        }
+                    )
+                }
+
+                AppScreen.VIDEO_GRABBER, AppScreen.VIDEO_HUB -> {
+                    val mediaList = activeTabDetectedMedia.filterNot { it.isSmallPreview }
+                    val savedVideos = downloads.filter {
+                        it.status == DownloadStatus.COMPLETED &&
+                            (it.mimeType.startsWith("video/") || it.mimeType.startsWith("audio/"))
+                    }
+                    VideoGrabberScreen(
+                        isVideoHubMode = uiState.currentScreen == AppScreen.VIDEO_HUB,
+                        detectedMedia = mediaList,
+                        completedMediaDownloads = savedVideos,
+                        onBack = { viewModel.navigateBack() },
+                        onRescanActiveTab = viewModel::resetAndRescanActiveTabMedia,
+                        onQueueDownload = { res ->
+                            ensureDownloadNotifPermission()
+                            viewModel.downloadDetectedMedia(res)
+                        },
+                        onPlayExternal = { url, _ ->
+                            viewModel.openUrlOrSearch(url, openInNewTab = true)
+                        },
+                        onOpenLocalFile = { entity ->
+                            viewModel.downloadManager.openDownloadedFile(entity)
+                        },
+                        onOpenCastPicker = {
+                            if (!viewModel.downloadManager.openSystemCastPicker()) {
+                                viewModel.showMessage("System Cast settings unavailable on this device")
+                            }
+                        }
+                    )
+                }
+
+                AppScreen.BOOKMARKS -> {
+                    BookmarksScreen(
+                        bookmarks = bookmarks,
+                        onBack = { viewModel.navigateBack() },
+                        onOpenUrl = { viewModel.openUrlOrSearch(it) },
+                        onAddBookmark = viewModel::addBookmark,
+                        onDeleteBookmark = viewModel::deleteBookmark
+                    )
+                }
+
+                AppScreen.HISTORY -> {
+                    HistoryScreen(
+                        history = history,
+                        onBack = { viewModel.navigateBack() },
+                        onOpenUrl = { viewModel.openUrlOrSearch(it) },
+                        onDeleteItem = viewModel::deleteHistoryItem,
+                        onClearAll = viewModel::clearHistory
+                    )
+                }
+
+                AppScreen.AD_BLOCKER -> {
+                    AdBlockerScreen(
+                        preferences = preferences,
+                        filterRules = filterRules,
+                        sessionBlockedCount = uiState.totalSessionBlocked,
+                        onBack = { viewModel.navigateBack() },
+                        onToggleAdBlocker = viewModel::updateAdBlockerEnabled,
+                        onToggleHttpsOnly = viewModel::updateHttpsOnlyEnabled,
+                        onToggleDnt = viewModel::updateDoNotTrackEnabled,
+                        onAddRule = viewModel::addFilterRule,
+                        onToggleRule = viewModel::toggleFilterRule,
+                        onDeleteRule = viewModel::deleteFilterRule
+                    )
+                }
+            }
+
+            // Show floating Liquid Glass Bottom Navigation, Center Action Menu & Tabs Popup on HOME and BROWSER screens
+            val showFloatingBottomBar = uiState.currentScreen == AppScreen.HOME || uiState.currentScreen == AppScreen.BROWSER
+            if (showFloatingBottomBar) {
+                val floatingChromeGlassStyle = baseGlassStyle
+
+                val activePageUrl = activeRenderState?.url?.ifBlank { activeTab?.url } ?: activeTab?.url.orEmpty()
+                val activePageTitle = activeRenderState?.title?.ifBlank { activeTab?.title } ?: activeTab?.title.orEmpty()
+                val isCurrentPageBookmarked = activePageUrl.startsWith("http") &&
+                    bookmarks.any { it.url.equals(activePageUrl, ignoreCase = true) }
+                val activeExtensionCount = extensions.count { it.isEnabled }
+                val activeDownloadsCount = downloads.count {
+                    it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.QUEUED
+                }
+
+                CompositionLocalProvider(LocalGlassStyle provides floatingChromeGlassStyle) {
+                    CenterActionMenuOverlay(
+                        visible = uiState.isActionMenuOpen,
+                        activeExtensionCount = activeExtensionCount,
+                        onDismiss = viewModel::dismissActionMenu,
+                        onSelect = { item ->
+                            when (item) {
+                                ActionMenuItemType.NEW_TAB -> {
+                                    viewModel.dismissActionMenu()
+                                    viewModel.createNewTab(isPrivate = false)
+                                }
+                                ActionMenuItemType.VIDEO_GRABBER -> {
+                                    viewModel.dismissActionMenu()
+                                    if (uiState.currentScreen == AppScreen.BROWSER) {
+                                        viewModel.openVideoGrabberPopup()
+                                    } else {
+                                        viewModel.navigateTo(AppScreen.VIDEO_GRABBER)
+                                    }
+                                }
+                                ActionMenuItemType.EXTENSIONS -> {
+                                    viewModel.dismissActionMenu()
+                                    viewModel.navigateTo(AppScreen.EXTENSIONS)
+                                }
+                                ActionMenuItemType.GEMINI_AI -> {
+                                    viewModel.openAiAssistant(AiAssistantMode.GEMINI)
+                                }
+                                ActionMenuItemType.MUSE_AI -> {
+                                    viewModel.openAiAssistant(AiAssistantMode.MUSE)
+                                }
+                                ActionMenuItemType.BROWSER_MENU -> {
+                                    viewModel.openAppsPowerToolsFromQuickActions()
+                                }
+                            }
+                        }
+                    )
+
+                    AppsPowerToolsOverlay(
+                        visible = uiState.isAppsDrawerOpen,
+                        bookmarkCount = bookmarks.size,
+                        activeDownloadsCount = activeDownloadsCount,
+                        adBlockerEnabled = preferences.adBlockerEnabled,
+                        desktopModeEnabled = preferences.desktopModeEnabled,
+                        isLightThemeMode = AppThemeMode.fromId(preferences.themeModeId) == AppThemeMode.LIGHT_FROST,
+                        isCurrentPageBookmarked = isCurrentPageBookmarked,
+                        onDismiss = viewModel::dismissAppsDrawer,
+                        onAction = { action ->
+                            when (action) {
+                                PowerToolAction.WEB3_WALLET -> viewModel.navigateTo(AppScreen.WEB3_WALLET)
+                                PowerToolAction.BOOKMARKS -> viewModel.navigateTo(AppScreen.BOOKMARKS)
+                                PowerToolAction.DOWNLOADS -> viewModel.navigateTo(AppScreen.DOWNLOADS)
+                                PowerToolAction.EXTENSIONS -> viewModel.navigateTo(AppScreen.EXTENSIONS)
+                                PowerToolAction.TOGGLE_AD_BLOCKER -> viewModel.toggleAdBlockerLive()
+                                PowerToolAction.CAST_TV -> viewModel.navigateTo(AppScreen.VIDEO_GRABBER)
+                                PowerToolAction.TOGGLE_DESKTOP_VIEW -> viewModel.toggleDesktopModeLive()
+                                PowerToolAction.TOGGLE_AUTO_THEME -> viewModel.toggleDayNightMode()
+                                PowerToolAction.SETTINGS -> viewModel.navigateTo(AppScreen.SETTINGS)
+                                PowerToolAction.HISTORY -> viewModel.navigateTo(AppScreen.HISTORY)
+                                PowerToolAction.SAVE_PAGE -> {
+                                    viewModel.dismissAppsDrawer()
+                                    if (activePageUrl.startsWith("http")) {
+                                        viewModel.toggleBookmarkForActivePage()
+                                    } else {
+                                        viewModel.navigateTo(AppScreen.BOOKMARKS)
+                                    }
+                                }
+                                PowerToolAction.SHARE_PAGE -> {
+                                    viewModel.dismissAppsDrawer()
+                                    if (activePageUrl.startsWith("http")) {
+                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_SUBJECT, activePageTitle.ifBlank { "Shared from BeeSurf" })
+                                            putExtra(Intent.EXTRA_TEXT, activePageUrl)
+                                        }
+                                        runCatching {
+                                            context.startActivity(Intent.createChooser(shareIntent, "Share page"))
+                                        }.onFailure {
+                                            viewModel.showMessage("No share target available")
+                                        }
+                                    } else {
+                                        viewModel.showMessage("Open a website first to share it")
+                                    }
+                                }
+                            }
+                        }
+                    )
+
+                    TabsPopupOverlay(
+                        visible = uiState.isTabsPopupOpen,
+                        tabs = tabs,
+                        closedTabs = closedTabs,
+                        activeTabId = uiState.activeTabId,
+                        showPrivate = uiState.showPrivateTabsInManager,
+                        onTogglePrivate = viewModel::setPrivateTabsFilter,
+                        onSelectTab = viewModel::selectTab,
+                        onCloseTab = viewModel::closeTab,
+                        onNewTab = { isPriv -> viewModel.createNewTab(isPrivate = isPriv) },
+                        onRestoreClosedTab = { closed ->
+                            viewModel.dismissTabsPopup()
+                            viewModel.restoreClosedTab(closed)
+                        },
+                        onCloseAllPrivate = viewModel::closeAllPrivateTabs,
+                        onDismiss = viewModel::dismissTabsPopup
+                    )
+
+                    val anyNavOverlayOpen = uiState.isActionMenuOpen ||
+                        uiState.isTabsPopupOpen ||
+                        uiState.isAppsDrawerOpen ||
+                        uiState.isAiAssistantOpen ||
+                        uiState.isVideoGrabberPopupOpen
+
+                    BottomGlassNavBar(
+                        isActionMenuOpen = uiState.isActionMenuOpen,
+                        isHomeActive = uiState.currentScreen == AppScreen.HOME,
+                        isTabsActive = uiState.isTabsPopupOpen,
+                        isAppsActive = uiState.isAppsDrawerOpen,
+                        isSearchActive = uiState.isSearchOmniboxFocused,
+                        isCollapsed = uiState.currentScreen == AppScreen.BROWSER &&
+                            !uiState.isBrowserChromeVisible &&
+                            !anyNavOverlayOpen,
+                        canGoBack = activeRenderState?.canGoBack == true,
+                        canGoForward = activeRenderState?.canGoForward == true,
+                        tabCount = tabs.size,
+                        onHomeClick = { viewModel.navigateTo(AppScreen.HOME) },
+                        onSearchClick = { viewModel.requestSearchFocus() },
+                        onCenterOrbClick = viewModel::toggleActionMenu,
+                        onTabsClick = viewModel::toggleTabsPopup,
+                        onAppsClick = viewModel::toggleAppsDrawer,
+                        onBackClick = {
+                            viewModel.dismissActionMenu()
+                            viewModel.goBackInActiveTab()
+                        },
+                        onForwardClick = {
+                            viewModel.dismissActionMenu()
+                            viewModel.goForwardInActiveTab()
+                        },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
+            }
+
+            // In-app Gemini AI / Muse AI Assistant Sheet (BYOK Direct HTTPS)
+            GeminiAssistantSheet(
+                visible = uiState.isAiAssistantOpen,
+                aiState = aiAssistantState,
+                activePageTitle = activeRenderState?.title?.ifBlank { activeTab?.title } ?: activeTab?.title,
+                activePageUrl = activeRenderState?.url?.ifBlank { activeTab?.url } ?: activeTab?.url,
+                onSwitchMode = viewModel::switchAiAssistantMode,
+                onSendPrompt = viewModel::sendAiPrompt,
+                onSaveApiConfig = viewModel::saveAiApiConfig,
+                onDismissMissingKeyPrompt = viewModel::dismissAiMissingKeyPrompt,
+                onClearChat = viewModel::clearAiChat,
+                onCopiedNotice = viewModel::showMessage,
+                onDismiss = viewModel::dismissAiAssistant
+            )
+
+            // 1DM-style Floating Liquid Glass "File(s) detected!" Video Grabber Popup
+            VideoGrabberPopupOverlay(
+                visible = uiState.isVideoGrabberPopupOpen,
+                detectedMedia = activeTabDetectedMedia,
+                convertTsToMp4 = uiState.convertTsToMp4,
+                onToggleConvertTsToMp4 = viewModel::setConvertTsToMp4,
+                onDownloadSingle = { res, customName, convertTs ->
+                    ensureDownloadNotifPermission()
+                    viewModel.downloadDetectedMedia(res, customName, convertTs)
+                },
+                onDownloadBatch = { items, convertTs ->
+                    ensureDownloadNotifPermission()
+                    viewModel.downloadDetectedMediaBatch(items, convertTs)
+                },
+                onStreamInNewTab = viewModel::streamDetectedMediaInNewTab,
+                onResetAndRescan = viewModel::resetAndRescanActiveTabMedia,
+                onClearAll = viewModel::clearDetectedMediaForActiveTab,
+                onNotify = viewModel::showMessage,
+                onDismiss = viewModel::dismissVideoGrabberPopup
+            )
+
+            // Frosted Matte Snackbar notifications positioned cleanly above floating nav capsule
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = if (showFloatingBottomBar) 82.dp else 16.dp, start = 16.dp, end = 16.dp)
+            ) { data ->
+                LiquidGlassSurface(
+                    shape = RoundedCornerShape(18.dp),
+                    tone = GlassTone.OBSIDIAN_PANEL,
+                    elevation = 10.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = data.visuals.message,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        color = if (baseGlassStyle.isDark) GlassWhite else Color(0xFF0F172A),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                    )
+                }
+            }
+        }
+
+        // Modal Sheets & Security Dialogs
+        if (uiState.isProfileSheetOpen) {
+            ProfileAndBackupSheet(
+                preferences = preferences,
+                onDismiss = { viewModel.setProfileSheetOpen(false) },
+                onSaveProfileName = viewModel::updateProfileName,
+                onPickAvatarPhoto = {
+                    avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                onExportBackupJson = { exportBackupLauncher.launch("beesurf_backup.json") },
+                onImportBackupJson = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) }
+            )
+        }
+
+        if (uiState.isSiteSecurityOpen) {
+            val host = UrlResolver.extractDisplayHost(activeRenderState?.url ?: activeTab?.url.orEmpty())
+            SiteSecuritySheet(
+                host = host,
+                isSecureHttps = activeRenderState?.isSecureHttps != false,
+                blockedOnPage = activeRenderState?.blockedCountOnPage ?: 0,
+                onDismiss = { viewModel.setSiteSecurityOpen(false) },
+                onSavePermissions = { js, cookies, adBlock ->
+                    viewModel.saveSitePermission(host, js, cookies, adBlock)
+                }
+            )
+        }
+
+        uiState.pendingDAppRequest?.let { req ->
+            DAppConsentDialog(
+                request = req,
+                onApprove = viewModel::approveDAppRequest,
+                onReject = viewModel::rejectDAppRequest
+            )
+        }
+        }
+    }
+}
