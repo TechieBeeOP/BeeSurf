@@ -1,10 +1,6 @@
 name: Release
 
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - '**.md'
   workflow_dispatch:
     inputs:
       bump:
@@ -22,7 +18,6 @@ concurrency:
 
 jobs:
   release:
-    if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -40,12 +35,12 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 9.1.0
+          gradle-version: 9.3.1
 
       - name: Calculate next version
         id: version
         env:
-          BUMP: ${{ inputs.bump || 'patch' }}
+          BUMP: ${{ inputs.bump }}
         run: |
           LATEST=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)
           if [ -z "$LATEST" ]; then
