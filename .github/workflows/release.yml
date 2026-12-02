@@ -26,6 +26,22 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Check required secrets
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          MISSING=0
+          for VAR in GEMINI_API_KEY KEYSTORE_BASE64 STORE_PASSWORD KEY_PASSWORD; do
+            if [ -z "${!VAR}" ]; then
+              echo "::error::Secret '$VAR' খালি বা যোগ করা নেই। Settings → Secrets and variables → Actions-এ যোগ করুন।"
+              MISSING=1
+            fi
+          done
+          exit $MISSING
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
