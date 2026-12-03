@@ -66,6 +66,7 @@ import com.example.ui.theme.LocalGlassStyle
  * Floating iOS 26 Liquid Glass Tabs Popup List anchored directly above the bottom navigation bar's
  * Tabs button — replaces the separate full-screen Tabs page so switching, creating, closing,
  * and restoring tabs happens seamlessly right over the current page.
+ * Light mode: all text and icons (except favicons and the red destructive action) are white for readability.
  */
 @Composable
 fun TabsPopupOverlay(
@@ -84,9 +85,10 @@ fun TabsPopupOverlay(
     modifier: Modifier = Modifier
 ) {
     val glassStyle = LocalGlassStyle.current
-    val primaryText = if (glassStyle.isDark) GlassWhite else Color(0xFF0F172A)
-    val secondaryText = if (glassStyle.isDark) GlassWhite.copy(alpha = 0.64f) else Color(0xFF475569)
-    val dividerColor = if (glassStyle.isDark) GlassWhite.copy(alpha = 0.12f) else Color(0xFF0F172A).copy(alpha = 0.09f)
+    // Dark: unchanged. Light: white text and icons for readability over the glass.
+    val primaryText = if (glassStyle.isDark) GlassWhite else Color.White
+    val secondaryText = if (glassStyle.isDark) GlassWhite.copy(alpha = 0.64f) else Color.White.copy(alpha = 0.85f)
+    val dividerColor = if (glassStyle.isDark) GlassWhite.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.25f)
 
     val regularCount = tabs.count { !it.isPrivate }
     val privateCount = tabs.count { it.isPrivate }
