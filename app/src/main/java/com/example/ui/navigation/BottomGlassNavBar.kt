@@ -111,10 +111,10 @@ fun BottomGlassNavBar(
     val inactiveLabelColor = if (isDark) Color(0xFFF1F5F9).copy(alpha = 0.82f) else Color(0xFF0F172A).copy(alpha = 0.78f)
 
     // Dual-theme frosted glass capsule:
-    // Dark Mode: rgba(15, 23, 42, 0.78), 20dp blur, 1dp border rgba(255, 255, 255, 0.16)
-    // Light Mode: rgba(255, 255, 255, 0.82), 20dp blur, 1dp border rgba(15, 23, 42, 0.12)
-    val navTint = if (isDark) Color(0xFF0F172A).copy(alpha = 0.78f) else Color(0xFFFFFFFF).copy(alpha = 0.82f)
-    val navFallback = if (isDark) Color(0xFF0F172A).copy(alpha = 0.88f) else Color(0xFFFFFFFF).copy(alpha = 0.90f)
+    // Dark Mode: rgba(15, 23, 42, 0.45), 20dp blur, 1dp border rgba(255, 255, 255, 0.16)
+    // Light Mode: rgba(255, 255, 255, 0.55), 20dp blur, 1dp border rgba(15, 23, 42, 0.12)
+    val navTint = if (isDark) Color(0xFF0F172A).copy(alpha = 0.45f) else Color(0xFFFFFFFF).copy(alpha = 0.55f)
+    val navFallback = if (isDark) Color(0xFF0F172A).copy(alpha = 0.55f) else Color(0xFFFFFFFF).copy(alpha = 0.60f)
     val navBorder = if (isDark) Color.White.copy(alpha = 0.16f) else Color(0xFF0F172A).copy(alpha = 0.12f)
     val navCapsuleShape = RoundedCornerShape(33.dp)
     val navHazeStyle = remember(navTint, navFallback, isDark) {
