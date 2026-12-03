@@ -88,6 +88,7 @@ private data class PowerToolCardSpec(
 /**
  * Floating iOS 26 Liquid Glass "Apps & Power Tools" 3x3 card menu + 3-pill utility row,
  * hovering cleanly directly above the bottom floating navigation bar.
+ * Light mode: title, subtitles, card labels and pill labels are white for readability over the glass.
  */
 @Composable
 fun AppsPowerToolsOverlay(
@@ -105,8 +106,9 @@ fun AppsPowerToolsOverlay(
     val glassStyle = LocalGlassStyle.current
     val isDark = glassStyle.isDark
 
-    val titleColor = if (isDark) GlassWhite else Color(0xFF0F172A)
-    val subtitleColor = if (isDark) GlassWhite.copy(alpha = 0.68f) else Color(0xFF475569)
+    // Dark: unchanged. Light: white text for readability over the glass sheet.
+    val titleColor = if (isDark) GlassWhite else Color.White
+    val subtitleColor = if (isDark) GlassWhite.copy(alpha = 0.68f) else Color.White.copy(alpha = 0.85f)
 
     val downloadsSub = if (activeDownloadsCount > 0) "$activeDownloadsCount active" else "Queue"
 
@@ -307,7 +309,7 @@ fun AppsPowerToolsOverlay(
                             ) {
                                 SolarLineDuotoneIcon(
                                     kind = SolarIconKind.CLOSE,
-                                    tint = if (isDark) GlassWhite.copy(alpha = 0.86f) else Color(0xFF334155),
+                                    tint = if (isDark) GlassWhite.copy(alpha = 0.86f) else Color.White,
                                     contentDescription = "Close Apps and Power Tools",
                                     size = 20.dp
                                 )
@@ -399,6 +401,7 @@ private fun PowerToolTileCard(
     )
 
     val iconTint = if (isDark) spec.badgeDarkTint else spec.badgeLightIcon
+    // Highlighted (active) tiles keep their accent colour; other tiles use the white text in light mode
     val resolvedTitleColor = if (spec.highlightTitleAccent) activeAccent else titleColor
     val resolvedSubtitleColor = if (spec.isHighlighted && !spec.highlightTitleAccent) activeAccent else subtitleColor
 
@@ -412,7 +415,7 @@ private fun PowerToolTileCard(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        // Thick 26dp Solar Bold Duotone icon directly on frosted glass surface (no squircle wrapper or border)
+        // Icon colour is unchanged; only the text labels change in light mode
         SolarBoldDuotoneIcon(
             kind = spec.icon,
             tint = iconTint,
@@ -458,7 +461,7 @@ private fun UtilityActionPill(
     modifier: Modifier = Modifier
 ) {
     val pillShape = RoundedCornerShape(50)
-    val pillBg = if (isDark) Color.White.copy(alpha = 0.08f) else Color(0xFF0F172A).copy(alpha = 0.06f)
+    val pillBg = if (isDark) Color.White.copy(alpha = 0.08f) else Color(0xFF0F172A).copy(alpha = 0.22f)
 
     Row(
         modifier = modifier
