@@ -85,7 +85,7 @@ Every release is built by GitHub Actions. Trigger it manually from **Actions →
 
 Developed by **TechieBeeOP**
 
-📥 Telegram : t.me/techiebeeop
+📥 Telegram : https://t.me/techiebeeop
 
 ## 📄 License
 
