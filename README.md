@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="beesurf.png" alt="BeeSurf Logo" width="140" />
+  <img src="screenshots/1.png" width="140" alt="BeeSurf" />
 </p>
 
 <h1 align="center">BeeSurf</h1>
@@ -31,11 +31,11 @@
 
 ## 📸 Screens
 
-| Home | Browser | Tools |
-|:---:|:---:|:---:|
-| Liquid Glass home with speed dial | Floating glass navigation | Apps & Power Tools menu |
-
-> Add your screenshots to the repository and link them here, for example `screenshots/home.png`.
+<p align="center">
+  <img src="screenshots/1.png" width="260" alt="Screen 1" />
+  <img src="screenshots/2.png" width="260" alt="Screen 2" />
+  <img src="screenshots/3.png" width="260" alt="Screen 3" />
+</p>
 
 ## 🚀 Installation
 
