@@ -258,19 +258,42 @@ fun HomeScreen(
             item(key = "home_search_bar") {
                 Spacer(modifier = Modifier.height(6.dp))
                 val searchBarShape = RoundedCornerShape(30.dp)
-                val searchBarTint = Color(0xFF0F172A).copy(alpha = 0.35f)
-                val searchBarFallback = Color(0xFF0F172A).copy(alpha = 0.52f)
-                val searchBarBorder = Color.White.copy(alpha = 0.24f)
-                val searchTextShadow = remember {
+                val isDarkSearch = glassStyle.isDark
+                // Dark: same deep navy glass as before. Light: soft white glass matching the bottom nav.
+                val searchBarTint = if (isDarkSearch) {
+                    Color(0xFF0F172A).copy(alpha = 0.35f)
+                } else {
+                    Color(0xFFFFFFFF).copy(alpha = 0.55f)
+                }
+                val searchBarFallback = if (isDarkSearch) {
+                    Color(0xFF0F172A).copy(alpha = 0.52f)
+                } else {
+                    Color(0xFFFFFFFF).copy(alpha = 0.60f)
+                }
+                val searchBarBorder = if (isDarkSearch) {
+                    Color.White.copy(alpha = 0.24f)
+                } else {
+                    Color(0xFF0F172A).copy(alpha = 0.12f)
+                }
+                val searchTextColor = if (isDarkSearch) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+                val searchHintColor = if (isDarkSearch) {
+                    Color(0xFFF8FAFC).copy(alpha = 0.85f)
+                } else {
+                    Color(0xFF0F172A).copy(alpha = 0.60f)
+                }
+                // Text shadow only on dark glass; on light glass it would look like a smudge
+                val searchTextShadow = if (isDarkSearch) {
                     Shadow(
                         color = Color.Black.copy(alpha = 0.80f),
                         offset = Offset(0f, 1.5f),
                         blurRadius = 6f
                     )
+                } else {
+                    null
                 }
-                val searchBarHazeStyle = remember(searchBarTint, searchBarFallback) {
+                val searchBarHazeStyle = remember(searchBarTint, searchBarFallback, isDarkSearch) {
                     HazeStyle(
-                        backgroundColor = Color(0xFF0F172A),
+                        backgroundColor = if (isDarkSearch) Color(0xFF0F172A) else Color(0xFFFFFFFF),
                         tints = listOf(HazeTint(searchBarTint)),
                         blurRadius = 12.dp,
                         noiseFactor = 0.03f,
@@ -339,7 +362,7 @@ fun HomeScreen(
                                         fontSize = 17.sp,
                                         shadow = searchTextShadow
                                     ),
-                                    color = Color(0xFFF8FAFC).copy(alpha = 0.85f),
+                                    color = searchHintColor,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -349,12 +372,12 @@ fun HomeScreen(
                                 onValueChange = { queryText = it },
                                 singleLine = true,
                                 textStyle = MaterialTheme.typography.titleMedium.copy(
-                                    color = Color(0xFFF8FAFC),
+                                    color = searchTextColor,
                                     fontWeight = FontWeight.Medium,
                                     fontSize = 17.sp,
                                     shadow = searchTextShadow
                                 ),
-                                cursorBrush = SolidColor(Color(0xFFF8FAFC)),
+                                cursorBrush = SolidColor(searchTextColor),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                                 keyboardActions = KeyboardActions(
                                     onGo = {
