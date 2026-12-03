@@ -11,9 +11,7 @@ data class FilterMatchResult(
 )
 
 /**
- * 1DM+ grade multi-layer Ad, Tracker, Pop-Under, and Gambling Redirect Filter Engine.
- * Combines curated EasyList / AdGuard Mobile / Gambling-Popunder built-in lists with
- * Room-persisted user rules and per-site allowlist support.
+ * 1DM+ grade multi-layer Ad, Tracker, Pop-Under, Notification and Overlay Filter Engine.
  */
 class AdFilterEngine {
 
@@ -53,27 +51,17 @@ class AdFilterEngine {
         val reqHost = uri.host?.lowercase()?.removePrefix("www.") ?: return FilterMatchResult(blocked = false)
         val fullLower = requestUrl.lowercase()
 
-        // 1. Check built-in EasyList / AdGuard Mobile / Pop-under / Gambling domains
         for (domain in BUILTIN_AD_AND_POPUP_DOMAINS) {
             if (reqHost == domain || reqHost.endsWith(".$domain")) {
-                return FilterMatchResult(
-                    blocked = true,
-                    matchedRuleId = null,
-                    matchedPattern = domain
-                )
+                return FilterMatchResult(blocked = true, matchedRuleId = null, matchedPattern = domain)
             }
         }
         for (keyword in BUILTIN_GAMBLING_HOST_KEYWORDS) {
             if (reqHost.contains(keyword)) {
-                return FilterMatchResult(
-                    blocked = true,
-                    matchedRuleId = null,
-                    matchedPattern = keyword
-                )
+                return FilterMatchResult(blocked = true, matchedRuleId = null, matchedPattern = keyword)
             }
         }
 
-        // 2. Check Room custom/seeded FilterRuleEntity rules
         val current = snapshot.get()
         for (rule in current.blockRules) {
             val pat = rule.pattern.lowercase()
@@ -81,20 +69,12 @@ class AdFilterEngine {
             val matchesHost = reqHost == pat || reqHost.endsWith(".$pat")
             val matchesPath = pat.contains("/") && fullLower.contains(pat)
             if (matchesHost || matchesPath) {
-                return FilterMatchResult(
-                    blocked = true,
-                    matchedRuleId = rule.id,
-                    matchedPattern = rule.pattern
-                )
+                return FilterMatchResult(blocked = true, matchedRuleId = rule.id, matchedPattern = rule.pattern)
             }
         }
         return FilterMatchResult(blocked = false)
     }
 
-    /**
-     * Evaluates main-frame or popup navigation attempts for aggressive 1DM+ style
-     * gambling/betting/pop-under redirects and cross-domain click-hijacks.
-     */
     fun isGamblingOrPopupRedirect(
         targetUrl: String,
         originHost: String?,
@@ -106,14 +86,12 @@ class AdFilterEngine {
         val origin = originHost?.lowercase()?.removePrefix("www.").orEmpty()
         val lowerUrl = targetUrl.lowercase()
 
-        // Never interfere with genuine authentication / security challenge hosts
         if (AUTH_AND_CAPTCHA_SAFE_HOSTS.any { targetHost == it || targetHost.endsWith(".$it") }) {
             return false
         }
 
         val isCrossDomain = origin.isNotBlank() && targetHost != origin && !targetHost.endsWith(".$origin")
 
-        // Always block known pop-under & betting/gambling ad networks on redirect/navigation
         if (POPUP_AND_GAMBLING_DOMAINS.any { targetHost == it || targetHost.endsWith(".$it") }) {
             return true
         }
@@ -123,7 +101,6 @@ class AdFilterEngine {
         if (isCrossDomain && REDIRECT_TRAP_PATH_MARKERS.any { lowerUrl.contains(it) }) {
             return true
         }
-        // Unrequested automatic cross-domain redirect to any blocked ad network
         if (!hasUserGesture && isCrossDomain && evaluate(targetUrl, originHost).blocked) {
             return true
         }
@@ -132,17 +109,9 @@ class AdFilterEngine {
 
     companion object {
         private val AUTH_AND_CAPTCHA_SAFE_HOSTS = setOf(
-            "accounts.google.com",
-            "google.com",
-            "gstatic.com",
-            "recaptcha.net",
-            "hcaptcha.com",
-            "challenges.cloudflare.com",
-            "cloudflare.com",
-            "appleid.apple.com",
-            "login.microsoftonline.com",
-            "github.com",
-            "oauth.telegram.org"
+            "accounts.google.com", "google.com", "gstatic.com", "recaptcha.net",
+            "hcaptcha.com", "challenges.cloudflare.com", "cloudflare.com",
+            "appleid.apple.com", "login.microsoftonline.com", "github.com", "oauth.telegram.org"
         )
 
         private val POPUP_AND_GAMBLING_DOMAINS = setOf(
@@ -171,7 +140,6 @@ class AdFilterEngine {
         )
 
         private val BUILTIN_AD_AND_POPUP_DOMAINS = setOf(
-            // EasyList & AdGuard Mobile major ad servers
             "doubleclick.net", "googlesyndication.com", "googleadservices.com",
             "adservice.google.com", "pagead2.googlesyndication.com", "tpc.googlesyndication.com",
             "amazon-adsystem.com", "adnxs.com", "adsrvr.org", "criteo.com", "criteo.net",
@@ -184,7 +152,6 @@ class AdFilterEngine {
             "moatads.com", "adsafeprotected.com", "doubleverify.com", "adform.net",
             "zedo.com", "undertone.com", "gumgum.com", "33across.com", "triplelift.com",
             "spotxchange.com", "adcolony.com", "chartboost.com", "ironsrc.com",
-            // Pop-under / Gambling / Malvertising networks
             "popads.net", "popcash.net", "propellerads.com", "propellerclick.com",
             "exoclick.com", "exosrv.com", "juicyads.com", "adsterra.com",
             "highperformanceformat.com", "profitablecpmrate.com", "hilltopads.net",
@@ -195,10 +162,12 @@ class AdFilterEngine {
         )
 
         /**
-         * Early JavaScript shield injected at onPageStarted ONLY when Master AdBlocker is ON:
-         * 1) Intercepts & blocks unrequested window.open() popups and betting/ad pop-unders
-         * 2) Defuses invisible full-screen click-hijack overlay divs/anchors
-         * 3) Provides lightweight anti-adblock defuser stubs
+         * Early shield injected at onPageStarted when Master AdBlocker is ON.
+         * 1) Blocks unrequested window.open() popups and pop-unders
+         * 2) Blocks website push-notification permission requests and fake notification popups
+         * 3) Removes full-screen floating video/overlay ads (CLOSE-button style overlays)
+         * 4) Defuses invisible full-screen click-hijack overlays
+         * 5) Anti-adblock defuser stubs
          */
         val ANTI_POPUP_AND_HIJACK_JS = """
             (function() {
@@ -206,7 +175,7 @@ class AdFilterEngine {
                 if (window.__beesurfAdShieldActive) return;
                 window.__beesurfAdShieldActive = true;
 
-                // 1. Lightweight anti-adblock defuser stubs
+                // 1. Anti-adblock defuser stubs
                 try {
                   Object.defineProperty(window, 'canRunAds', { get: function() { return true; }, configurable: true });
                   Object.defineProperty(window, 'isAdBlockActive', { get: function() { return false; }, configurable: true });
@@ -235,7 +204,7 @@ class AdFilterEngine {
                   return false;
                 }
 
-                // 2. Intercept window.open() popups & pop-unders
+                // 2. Block window.open() popups and pop-unders
                 var origOpen = window.open;
                 window.open = function(url, name, specs) {
                   var u = url ? String(url) : '';
@@ -257,7 +226,69 @@ class AdFilterEngine {
                   return origOpen.apply(window, arguments);
                 };
 
-                // 3. Neutralize invisible full-screen overlay click-hijack traps on tap
+                // 3. Block push notification permission requests and fake notification popups
+                try {
+                  if ('Notification' in window) {
+                    var denyNotif = function() { return 'denied'; };
+                    try {
+                      Object.defineProperty(Notification, 'permission', { get: function() { return 'denied'; }, configurable: true });
+                    } catch (e) {}
+                    Notification.requestPermission = function(cb) {
+                      if (typeof cb === 'function') { try { cb('denied'); } catch (e) {} }
+                      return Promise.resolve('denied');
+                    };
+                  }
+                  if (navigator.permissions && navigator.permissions.query) {
+                    var origQuery = navigator.permissions.query.bind(navigator.permissions);
+                    navigator.permissions.query = function(desc) {
+                      if (desc && desc.name === 'notifications') {
+                        return Promise.resolve({ state: 'denied', onchange: null });
+                      }
+                      return origQuery(desc);
+                    };
+                  }
+                  if (window.PushManager) {
+                    try { window.PushManager.prototype.subscribe = function() { return Promise.reject(new Error('blocked')); }; } catch (e) {}
+                  }
+                } catch (e) {}
+
+                // 4. Remove full-screen floating video / overlay ads (e.g. "CLOSE X" banners)
+                function removeFloatingAdOverlays() {
+                  try {
+                    var nodes = document.querySelectorAll('div, section, aside, iframe, video');
+                    for (var i = 0; i < nodes.length && i < 400; i++) {
+                      var el = nodes[i];
+                      if (el.dataset && el.dataset.beesurfChecked === '1') continue;
+                      var cs = window.getComputedStyle(el);
+                      if (!cs) continue;
+                      var isFixedOrAbs = cs.position === 'fixed' || cs.position === 'absolute' || cs.position === 'sticky';
+                      if (!isFixedOrAbs) continue;
+                      var z = parseInt(cs.zIndex, 10) || 0;
+                      var rect = el.getBoundingClientRect();
+                      var coversBottom = rect.bottom >= window.innerHeight - 4 && rect.top < window.innerHeight * 0.9;
+                      var bigOverlay = rect.width >= window.innerWidth * 0.5 && rect.height >= window.innerHeight * 0.25;
+                      var isVideoAd = el.tagName === 'VIDEO' || el.tagName === 'IFRAME' || el.querySelector('video, iframe');
+                      var hasCloseText = /close|skip|×|✕|x\s*$/i.test((el.innerText || '').trim());
+                      if ((z >= 900 && bigOverlay && isVideoAd) || (hasCloseText && z >= 500 && bigOverlay)) {
+                        el.style.setProperty('display', 'none', 'important');
+                        el.style.setProperty('pointer-events', 'none', 'important');
+                      }
+                      if (el.dataset) el.dataset.beesurfChecked = '1';
+                    }
+                  } catch (e) {}
+                }
+                removeFloatingAdOverlays();
+                if (!window.__beesurfOverlayObserver && typeof MutationObserver !== 'undefined') {
+                  window.__beesurfOverlayObserver = new MutationObserver(function() {
+                    removeFloatingAdOverlays();
+                  });
+                  window.__beesurfOverlayObserver.observe(document.documentElement, {
+                    childList: true,
+                    subtree: true
+                  });
+                }
+
+                // 5. Defuse invisible full-screen click-hijack overlays on tap
                 document.addEventListener('click', function(ev) {
                   try {
                     var el = ev.target;
@@ -289,10 +320,6 @@ class AdFilterEngine {
             })();
         """.trimIndent()
 
-        /**
-         * Cosmetic CSS filter injected on onPageFinished ONLY when Master AdBlocker is ON.
-         * Cleanly collapses empty ad containers, sticky ad banners, and sponsored spam widgets.
-         */
         val COSMETIC_AD_HIDE_CSS_JS = """
             (function() {
               try {
