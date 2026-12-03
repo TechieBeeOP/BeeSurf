@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="screenshots/1.png" width="140" alt="BeeSurf" />
+  <img src="beesurf.png" width="140" alt="BeeSurf Logo" />
 </p>
 
 <h1 align="center">BeeSurf</h1>
