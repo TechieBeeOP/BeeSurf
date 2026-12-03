@@ -50,6 +50,17 @@ class AndroidWebViewEngineAdapter(
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val probeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    init {
+        probeScope.launch {
+            val ready = FilterListManager.refreshIfNeeded(context)
+            if (ready) {
+                val rules = FilterListManager.loadRules(context)
+                adFilterEngine.updateRules(rules)
+            }
+        }
+    }
+
     private val maxLiveWebViews = 6
 
     private val webViews = LinkedHashMap<String, WebView>(8, 0.75f, true)
