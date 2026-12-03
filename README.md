@@ -26,6 +26,8 @@
 - 🔍 **Search and URL bar**: choose your search engine, use voice or visual search.
 - 🗂️ **Tabs popup**: switch, create, close and restore tabs without leaving the page.
 - 🧰 **Apps & Power Tools**: wallet, bookmarks, downloads, extensions, ad-blocker, desktop mode and more.
+- 🎬 **Video Grabber**: detect and save videos from web pages with the built-in media sniffer.
+- 👛 **Built-in Web3 Wallet & Extensions**: manage a multi-chain crypto wallet and use browser extensions directly inside BeeSurf.
 - 🛡️ **Ad-blocker** and DNS-over-HTTPS support.
 - 🧩 **Widgets**: weather, battery, storage and quick events on the home screen.
 
@@ -81,7 +83,9 @@ Every release is built by GitHub Actions. Trigger it manually from **Actions →
 
 ## 👨‍💻 Developer
 
-Developed by **TechieBeeOP**.
+Developed by **TechieBeeOP**
+
+📥 Telegram : t.me/techiebeeop
 
 ## 📄 License
 
