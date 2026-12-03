@@ -14,7 +14,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,9 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
@@ -68,8 +65,10 @@ enum class GlassTone {
 /**
  * True Matte Frosted Glass Surface powered by Chris Banes' Haze library:
  * - Real-time backdrop blur (`Modifier.hazeEffect`) sampling the wallpaper or webpage underneath
- * - Reflection slider now drives a real edge highlight (brighter on top, fading down) and a soft top sheen
- * - Uniform smooth matte frosted tint controlled live by Translucency, Blur, and Reflection sliders
+ * - Zero artificial diagonal white streaks, zero glossy shimmer sweeps, zero muddy inner black shadows
+ * - Uniform smooth matte frosted tint controlled live by Translucency, Blur, and Reflection sliders:
+ *   - Dark Mode (Dark Obsidian): Color(0xFF141820).copy(alpha = translucency) + crisp 1.dp white border
+ *   - Light Mode (Light Frost):  Color(0xFFF8FAFC).copy(alpha = translucency) + subtle crisp border
  */
 @Composable
 fun LiquidGlassSurface(
@@ -86,7 +85,7 @@ fun LiquidGlassSurface(
     val blurDp = style.blurRadiusDp.coerceIn(0f, 35f).dp
     val reflectionAlpha = style.reflection.coerceIn(0.05f, 0.80f)
 
-    // Smooth uniform matte frosted tint per mode & surface role
+    // Smooth uniform matte frosted tint per mode & surface role (no diagonal streaks or muddy shadows)
     val surfaceTintColor = remember(style.isDark, tone, baseTranslucency) {
         if (style.isDark) {
             val adjustedAlpha = when (tone) {
@@ -95,6 +94,7 @@ fun LiquidGlassSurface(
                 GlassTone.OBSIDIAN_PANEL -> (baseTranslucency + 0.14f).coerceIn(0.14f, 0.88f)
             }
             if (tone == GlassTone.FROSTED_LIGHT) {
+                // Slightly brighter cool frosted mist over twilight wallpaper, matching First Image search/cards
                 Color(0xFF282E3A).copy(alpha = adjustedAlpha)
             } else {
                 Color(0xFF141820).copy(alpha = adjustedAlpha)
@@ -117,10 +117,9 @@ fun LiquidGlassSurface(
         }
     }
 
-    // Plain border colour is kept for the fallback path; the real reflection is drawn below
     val borderColor = remember(style.isDark, reflectionAlpha) {
         if (style.isDark) {
-            Color.White.copy(alpha = reflectionAlpha * 0.35f)
+            Color.White.copy(alpha = reflectionAlpha)
         } else {
             Color.Black.copy(alpha = (reflectionAlpha * 0.34f).coerceIn(0.06f, 0.28f))
         }
@@ -136,60 +135,20 @@ fun LiquidGlassSurface(
         )
     }
 
-    // Edge highlight: bright at top, fades out toward the bottom. Strength follows the Reflection slider.
-    val edgeHighlight = remember(style.isDark, reflectionAlpha) {
-        if (style.isDark) {
-            Brush.verticalGradient(
-                0f to Color.White.copy(alpha = reflectionAlpha * 1.00f),
-                0.35f to Color.White.copy(alpha = reflectionAlpha * 0.35f),
-                1f to Color.White.copy(alpha = reflectionAlpha * 0.08f)
-            )
-        } else {
-            Brush.verticalGradient(
-                0f to Color.White.copy(alpha = 0.90f),
-                0.35f to Color.White.copy(alpha = 0.40f),
-                1f to Color.Black.copy(alpha = reflectionAlpha * 0.20f)
-            )
-        }
-    }
-
-    // Top sheen: soft light band across the upper half of the surface
-    val topSheen = remember(style.isDark, reflectionAlpha) {
-        if (style.isDark) {
-            Brush.verticalGradient(
-                0f to Color.White.copy(alpha = reflectionAlpha * 0.45f),
-                0.5f to Color.White.copy(alpha = 0f)
-            )
-        } else {
-            Brush.verticalGradient(
-                0f to Color.White.copy(alpha = 0.55f),
-                0.5f to Color.White.copy(alpha = 0f)
-            )
-        }
-    }
-
     val glassModifier = if (hazeState != null && blurDp > 0.dp) {
         modifier
             .clip(shape)
             .hazeEffect(state = hazeState, style = hazeStyle)
+            .border(width = borderWidth, color = borderColor, shape = shape)
     } else {
         modifier
             .clip(shape)
             .background(surfaceTintColor)
+            .border(width = borderWidth, color = borderColor, shape = shape)
     }
 
     Box(
-        modifier = glassModifier
-            .drawWithContent {
-                drawContent()
-                // Top sheen drawn over the content for the light-catching glass look
-                drawRect(brush = topSheen, size = Size(size.width, size.height * 0.5f))
-            }
-            .border(
-                width = borderWidth,
-                brush = edgeHighlight,
-                shape = shape
-            ),
+        modifier = glassModifier,
         content = content
     )
 }
