@@ -13,26 +13,32 @@ object FilterListManager {
     private const val CACHE_FILE_NAME = "adblock_filters.txt"
     private const val MAX_AGE_MS = 24L * 60 * 60 * 1000
 
-    /** Downloads the lists if the cache is missing or older than 24 hours. */
-    fun refreshIfNeeded(context: Context, force: Boolean = false): Boolean {
+    /** Result of a refresh attempt, used to show a status message to the user. */
+    data class RefreshStatus(val ok: Boolean, val message: String)
+
+    fun refreshIfNeeded(context: Context, force: Boolean = false): RefreshStatus {
         val file = cacheFile(context)
         val expired = !file.exists() || System.currentTimeMillis() - file.lastModified() > MAX_AGE_MS
-        if (!force && !expired) return true
-        return runCatching {
+        if (!force && !expired) {
+            return RefreshStatus(true, "ক্যাশ ব্যবহার হচ্ছে (আপডেট লাগবে না)")
+        }
+        return try {
             val combined = buildString {
                 append(download(EASYLIST_URL))
                 append('\n')
                 append(download(EASYPRIVACY_URL))
             }
             file.writeText(combined)
-            true
-        }.getOrElse {
-            // Download failed: keep the previous cache if it exists
-            file.exists()
+            RefreshStatus(true, "ফিল্টার তালিকা ডাউনলোড সফল")
+        } catch (e: Exception) {
+            if (file.exists()) {
+                RefreshStatus(true, "ডাউনলোড ব্যর্থ, পুরোনো তালিকা ব্যবহার: ${e.javaClass.simpleName}")
+            } else {
+                RefreshStatus(false, "ডাউনলোড ব্যর্থ ও কোনো ক্যাশ নেই: ${e.javaClass.simpleName}: ${e.message}")
+            }
         }
     }
 
-    /** Parses the cached lists into block rules that AdFilterEngine understands. */
     fun loadRules(context: Context): List<FilterRuleEntity> {
         val file = cacheFile(context)
         if (!file.exists()) return emptyList()
