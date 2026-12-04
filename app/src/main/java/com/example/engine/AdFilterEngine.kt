@@ -2,6 +2,7 @@ package com.example.engine
 
 import android.net.Uri
 import com.example.data.db.FilterRuleEntity
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 
 data class FilterMatchResult(
@@ -12,6 +13,7 @@ data class FilterMatchResult(
 
 /**
  * 1DM+ grade multi-layer Ad, Tracker, Pop-Under, Notification and Overlay Filter Engine.
+ * Now also counts how many requests each rule has blocked, so the UI can show live numbers.
  */
 class AdFilterEngine {
 
@@ -22,6 +24,9 @@ class AdFilterEngine {
 
     private val snapshot = AtomicReference(RuleSnapshot())
 
+    /** pattern (lowercase) -> number of requests blocked by that rule */
+    private val hitCounts = ConcurrentHashMap<String, Int>()
+
     fun updateRules(rules: List<FilterRuleEntity>) {
         val enabled = rules.filter { it.isEnabled }
         val allow = enabled
@@ -30,6 +35,21 @@ class AdFilterEngine {
             .toSet()
         val blocks = enabled.filter { it.category != "ALLOWLIST" }
         snapshot.set(RuleSnapshot(blockRules = blocks, allowHosts = allow))
+    }
+
+    /** Returns how many requests were blocked by the rule with this pattern. */
+    fun getHitCount(pattern: String): Int {
+        return hitCounts[pattern.lowercase().trim()] ?: 0
+    }
+
+    /** Clears all per-rule counters (for example when the user taps Reset). */
+    fun resetHitCounts() {
+        hitCounts.clear()
+    }
+
+    private fun recordHit(pattern: String) {
+        val key = pattern.lowercase().trim()
+        hitCounts.merge(key, 1) { old, inc -> old + inc }
     }
 
     fun isHostAllowlisted(pageHost: String?): Boolean {
@@ -53,11 +73,13 @@ class AdFilterEngine {
 
         for (domain in BUILTIN_AD_AND_POPUP_DOMAINS) {
             if (reqHost == domain || reqHost.endsWith(".$domain")) {
+                recordHit(domain)
                 return FilterMatchResult(blocked = true, matchedRuleId = null, matchedPattern = domain)
             }
         }
         for (keyword in BUILTIN_GAMBLING_HOST_KEYWORDS) {
             if (reqHost.contains(keyword)) {
+                recordHit(keyword)
                 return FilterMatchResult(blocked = true, matchedRuleId = null, matchedPattern = keyword)
             }
         }
@@ -69,6 +91,7 @@ class AdFilterEngine {
             val matchesHost = reqHost == pat || reqHost.endsWith(".$pat")
             val matchesPath = pat.contains("/") && fullLower.contains(pat)
             if (matchesHost || matchesPath) {
+                recordHit(pat)
                 return FilterMatchResult(blocked = true, matchedRuleId = rule.id, matchedPattern = rule.pattern)
             }
         }
@@ -93,12 +116,15 @@ class AdFilterEngine {
         val isCrossDomain = origin.isNotBlank() && targetHost != origin && !targetHost.endsWith(".$origin")
 
         if (POPUP_AND_GAMBLING_DOMAINS.any { targetHost == it || targetHost.endsWith(".$it") }) {
+            recordHit(targetHost)
             return true
         }
         if (isCrossDomain && BUILTIN_GAMBLING_HOST_KEYWORDS.any { targetHost.contains(it) }) {
+            recordHit(targetHost)
             return true
         }
         if (isCrossDomain && REDIRECT_TRAP_PATH_MARKERS.any { lowerUrl.contains(it) }) {
+            recordHit(targetHost)
             return true
         }
         if (!hasUserGesture && isCrossDomain && evaluate(targetUrl, originHost).blocked) {
@@ -175,7 +201,6 @@ class AdFilterEngine {
                 if (window.__beesurfAdShieldActive) return;
                 window.__beesurfAdShieldActive = true;
 
-                // 1. Anti-adblock defuser stubs
                 try {
                   Object.defineProperty(window, 'canRunAds', { get: function() { return true; }, configurable: true });
                   Object.defineProperty(window, 'isAdBlockActive', { get: function() { return false; }, configurable: true });
@@ -204,7 +229,6 @@ class AdFilterEngine {
                   return false;
                 }
 
-                // 2. Block window.open() popups and pop-unders
                 var origOpen = window.open;
                 window.open = function(url, name, specs) {
                   var u = url ? String(url) : '';
@@ -226,10 +250,8 @@ class AdFilterEngine {
                   return origOpen.apply(window, arguments);
                 };
 
-                // 3. Block push notification permission requests and fake notification popups
                 try {
                   if ('Notification' in window) {
-                    var denyNotif = function() { return 'denied'; };
                     try {
                       Object.defineProperty(Notification, 'permission', { get: function() { return 'denied'; }, configurable: true });
                     } catch (e) {}
@@ -252,7 +274,6 @@ class AdFilterEngine {
                   }
                 } catch (e) {}
 
-                // 4. Remove full-screen floating video / overlay ads (e.g. "CLOSE X" banners)
                 function removeFloatingAdOverlays() {
                   try {
                     var nodes = document.querySelectorAll('div, section, aside, iframe, video');
@@ -265,7 +286,6 @@ class AdFilterEngine {
                       if (!isFixedOrAbs) continue;
                       var z = parseInt(cs.zIndex, 10) || 0;
                       var rect = el.getBoundingClientRect();
-                      var coversBottom = rect.bottom >= window.innerHeight - 4 && rect.top < window.innerHeight * 0.9;
                       var bigOverlay = rect.width >= window.innerWidth * 0.5 && rect.height >= window.innerHeight * 0.25;
                       var isVideoAd = el.tagName === 'VIDEO' || el.tagName === 'IFRAME' || el.querySelector('video, iframe');
                       var hasCloseText = /close|skip|×|✕|x\s*$/i.test((el.innerText || '').trim());
@@ -288,7 +308,6 @@ class AdFilterEngine {
                   });
                 }
 
-                // 5. Defuse invisible full-screen click-hijack overlays on tap
                 document.addEventListener('click', function(ev) {
                   try {
                     var el = ev.target;
