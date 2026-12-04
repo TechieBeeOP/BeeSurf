@@ -13,6 +13,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
 import android.webkit.URLUtil
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -74,9 +75,9 @@ class AndroidWebViewEngineAdapter(
     private val blockedCounts = ConcurrentHashMap<String, Int>()
     private val inspectedCandidateUrls = ConcurrentHashMap<String, MutableSet<String>>()
     private val emittedMediaUrls = ConcurrentHashMap<String, MutableSet<String>>()
-    private val lastTouchedLinkText = ConcurrentHashMap<String, Pair<String, String>>() // tabId -> (href, text)
-    private val bypassExternalAppUrls = ConcurrentHashMap<String, String>() // tabId -> url allowed in WebView
-    private val visibleBarInsets = ConcurrentHashMap<String, Pair<Int, Int>>() // tabId -> (topDp, bottomDp)
+    private val lastTouchedLinkText = ConcurrentHashMap<String, Pair<String, String>>()
+    private val bypassExternalAppUrls = ConcurrentHashMap<String, String>()
+    private val visibleBarInsets = ConcurrentHashMap<String, Pair<Int, Int>>()
 
     @Volatile
     private var policy = EngineRuntimePolicy()
@@ -100,7 +101,6 @@ class AndroidWebViewEngineAdapter(
         supportsWeb3Eip1193Bridge = true
     )
 
-    // Standard Mobile Chrome UA without "; wv" or custom browser tokens so reCAPTCHA & Cloudflare treat it as Chrome
     private val defaultMobileUserAgent: String by lazy {
         val raw = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrDefault("")
         val cleaned = raw
@@ -113,7 +113,6 @@ class AndroidWebViewEngineAdapter(
         }
     }
 
-    // Standard Linux Desktop Chrome UA for True Desktop Mode
     private val desktopUserAgent =
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
@@ -241,7 +240,6 @@ class AndroidWebViewEngineAdapter(
                 loadWithOverviewMode = true
                 mediaPlaybackRequiresUserGesture = true
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                // Security hardening: never expose local filesystem to web content
                 allowFileAccess = false
                 allowContentAccess = false
                 @Suppress("DEPRECATION")
@@ -281,6 +279,35 @@ class AndroidWebViewEngineAdapter(
             }
 
             webChromeClient = object : WebChromeClient() {
+
+                // Deny website notification / push / other sensitive permission prompts outright.
+                // This runs at WebView level, so it works even if the page's own script runs first.
+                override fun onPermissionRequest(request: PermissionRequest?) {
+                    if (request == null) return
+                    val wanted = request.resources.orEmpty()
+                    val allowedAlways = setOf(
+                        PermissionRequest.RESOURCE_VIDEO_CAPTURE,
+                        PermissionRequest.RESOURCE_AUDIO_CAPTURE
+                    )
+                    val onlyMediaCapture = wanted.isNotEmpty() && wanted.all { it in allowedAlways }
+                    val isNotification = wanted.any { it.contains("NOTIF", ignoreCase = true) } ||
+                        wanted.any { it.contains("PUSH", ignoreCase = true) }
+
+                    if (policy.adBlockerEnabled && isNotification) {
+                        request.deny()
+                        val newCount = (blockedCounts[tabId] ?: 0) + 1
+                        blockedCounts[tabId] = newCount
+                        updateTabState(tabId) { it.copy(blockedCountOnPage = newCount) }
+                        callbacks.onAdBlocked(tabId, -1L, pageHosts[tabId].orEmpty())
+                        return
+                    }
+                    if (onlyMediaCapture) {
+                        request.grant(wanted)
+                    } else {
+                        request.deny()
+                    }
+                }
+
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
                     updateTabState(tabId) {
                         it.copy(
@@ -305,7 +332,6 @@ class AndroidWebViewEngineAdapter(
                     isUserGesture: Boolean,
                     resultMsg: Message?
                 ): Boolean {
-                    // 1DM+ style popup shield: when AdBlocker is ON, reject unrequested auto-popups
                     if (policy.adBlockerEnabled && !isUserGesture) {
                         val newCount = (blockedCounts[tabId] ?: 0) + 1
                         blockedCounts[tabId] = newCount
@@ -345,7 +371,6 @@ class AndroidWebViewEngineAdapter(
                     val hasGesture = request.hasGesture()
                     val originHost = pageHosts[tabId]
 
-                    // 1. 1DM+ Anti-Redirect & Gambling Pop-Under Shield (only when AdBlocker is ON)
                     if (policy.adBlockerEnabled &&
                         adFilterEngine.isGamblingOrPopupRedirect(urlStr, originHost, hasGesture)
                     ) {
@@ -357,7 +382,6 @@ class AndroidWebViewEngineAdapter(
                         return true
                     }
 
-                    // 2. Custom External URI Schemes (tg://, market://, intent://, whatsapp://, mailto:, tel:, upi://)
                     if (ExternalAppLinkHelper.isCustomExternalScheme(urlStr)) {
                         when (val result = ExternalAppLinkHelper.handleCustomScheme(context, urlStr)) {
                             is CustomSchemeResult.Launched -> return true
@@ -374,10 +398,9 @@ class AndroidWebViewEngineAdapter(
                     }
 
                     if (!UrlResolver.isSafeBrowsableUrl(urlStr)) {
-                        return true // Block unsafe schemes like file://, content://, javascript:
+                        return true
                     }
 
-                    // 3. Universal App Links (t.me, Play Store, YouTube, wa.me, etc.) -> ask user before switching apps
                     val bypassed = bypassExternalAppUrls[tabId]
                     if (bypassed != null && bypassed == urlStr) {
                         bypassExternalAppUrls.remove(tabId)
@@ -548,12 +571,6 @@ class AndroidWebViewEngineAdapter(
         return (px / density).toInt().coerceIn(0, 64)
     }
 
-    /**
-     * Dynamically syncs CSS top/bottom inset clearance to match visible floating chrome bars
-     * while preserving Infinity Scroll (when bars collapse on scroll down, insets collapse to 0px).
-     * Because the WebView container already uses statusBarsPadding() & navigationBarsPadding(),
-     * CSS only pads for the floating top/bottom browser chrome bars—never obstructing website menus or cookie buttons.
-     */
     private fun injectEdgeToEdgeViewportAndThemeProbe(webView: WebView, tabId: String) {
         val (topInsetCssPx, bottomInsetCssPx) = visibleBarInsets[tabId] ?: (62 to 76)
 
@@ -873,6 +890,10 @@ class AndroidWebViewEngineAdapter(
                 setAcceptThirdPartyCookies(popupRef, !policy.blockThirdPartyCookies && !isPrivate)
             }
             webChromeClient = object : WebChromeClient() {
+                override fun onPermissionRequest(request: PermissionRequest?) {
+                    request?.deny()
+                }
+
                 override fun onReceivedTitle(view: WebView?, title: String?) {
                     val clean = title?.trim().orEmpty()
                     if (clean.isNotEmpty()) {
@@ -963,7 +984,6 @@ class AndroidWebViewEngineAdapter(
                 bitmap.recycle()
                 updateTabState(tabId) { it.copy(thumbnailPath = file.absolutePath) }
             } catch (_: Exception) {
-                // Non-fatal if view is detached during transition
             }
         }
     }
@@ -1133,7 +1153,6 @@ class AndroidWebViewEngineAdapter(
                   }]);
                 }
 
-                // 1. Install one-time live network hook for hls.js / video.js / dynamic fetch & XHR players
                 if (!window.__beesurfMediaHooked) {
                   window.__beesurfMediaHooked = true;
                   var origFetch = window.fetch;
@@ -1175,7 +1194,6 @@ class AndroidWebViewEngineAdapter(
                   });
                 }
 
-                // 2. Scan active <video>, <audio>, and <source> DOM elements
                 var vids = document.querySelectorAll('video, audio');
                 for (var i = 0; i < vids.length; i++) {
                   var el = vids[i];
@@ -1190,7 +1208,6 @@ class AndroidWebViewEngineAdapter(
                   }
                 }
 
-                // 3. Scan already-loaded Performance API network resources (catches early HLS/MP4 requests)
                 if (window.performance && performance.getEntriesByType) {
                   var perfEntries = performance.getEntriesByType('resource') || [];
                   for (var p = 0; p < perfEntries.length; p++) {
@@ -1199,7 +1216,6 @@ class AndroidWebViewEngineAdapter(
                   }
                 }
 
-                // 4. Scan inline player configuration scripts for explicit HLS/MP4 stream URLs
                 var scripts = document.querySelectorAll('script:not([src])');
                 var urlPattern = /https?:\/\/[^"'\s<>\\]+?(?:\.m3u8|\.mp4)(?:\?[^"'\s<>\\]*)?/gi;
                 for (var s = 0; s < scripts.length && s < 40; s++) {
@@ -1267,7 +1283,6 @@ class AndroidWebViewEngineAdapter(
             ext.isEnabled && ext.contentScriptCode.isNotBlank() && matchesHostPatterns(host, ext.hostMatchesCsv)
         }
         if (scripts.isEmpty()) return
-        // Inject lightweight window.chrome.runtime / storage.local / i18n polyfill shim once per document
         webView.evaluateJavascript(CHROME_EXTENSION_POLYFILL_JS, null)
         scripts.forEach { ext ->
             val wrapped = "(function(){ try { ${ext.contentScriptCode}\n } catch (e) {} })();"
@@ -1328,7 +1343,6 @@ class AndroidWebViewEngineAdapter(
                     )
                 }
             } catch (_: Exception) {
-                // Ignore malformed page telemetry
             }
         }
     }
@@ -1440,11 +1454,6 @@ class AndroidWebViewEngineAdapter(
     }
 
     companion object {
-        /**
-         * Lightweight WebExtension API polyfill (`window.chrome.runtime`, `window.chrome.storage.local`,
-         * `window.chrome.i18n`, plus `window.browser` alias) so standard Chrome content-script extensions
-         * execute smoothly inside Android WebView without throwing ReferenceErrors.
-         */
         private val CHROME_EXTENSION_POLYFILL_JS: String = """
             (function() {
               try {
