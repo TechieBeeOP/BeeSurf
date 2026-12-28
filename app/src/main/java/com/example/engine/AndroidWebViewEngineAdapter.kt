@@ -13,6 +13,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
 import android.webkit.PermissionRequest
 import android.webkit.URLUtil
 import android.webkit.WebChromeClient
@@ -241,7 +242,7 @@ class AndroidWebViewEngineAdapter(
                 mediaPlaybackRequiresUserGesture = true
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 allowFileAccess = false
-                allowContentAccess = false
+                allowContentAccess = true
                 @Suppress("DEPRECATION")
                 allowFileAccessFromFileURLs = false
                 @Suppress("DEPRECATION")
@@ -279,6 +280,15 @@ class AndroidWebViewEngineAdapter(
             }
 
             webChromeClient = object : WebChromeClient() {
+
+                override fun onShowFileChooser(
+                    webView: WebView?,
+                    filePathCallback: ValueCallback<Array<android.net.Uri>>?,
+                    fileChooserParams: FileChooserParams?
+                ): Boolean {
+                    if (filePathCallback == null) return false
+                    return FileUploadBridge.open(filePathCallback, fileChooserParams)
+                }
 
                 // Deny website notification / push / other sensitive permission prompts outright.
                 // This runs at WebView level, so it works even if the page's own script runs first.
@@ -874,7 +884,7 @@ class AndroidWebViewEngineAdapter(
                 displayZoomControls = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 allowFileAccess = false
-                allowContentAccess = false
+                allowContentAccess = true
                 @Suppress("DEPRECATION")
                 allowFileAccessFromFileURLs = false
                 @Suppress("DEPRECATION")
@@ -890,6 +900,15 @@ class AndroidWebViewEngineAdapter(
                 setAcceptThirdPartyCookies(popupRef, !policy.blockThirdPartyCookies && !isPrivate)
             }
             webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    webView: WebView?,
+                    filePathCallback: ValueCallback<Array<android.net.Uri>>?,
+                    fileChooserParams: FileChooserParams?
+                ): Boolean {
+                    if (filePathCallback == null) return false
+                    return FileUploadBridge.open(filePathCallback, fileChooserParams)
+                }
+
                 override fun onPermissionRequest(request: PermissionRequest?) {
                     request?.deny()
                 }

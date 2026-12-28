@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -347,20 +348,7 @@ object AutoCaptchaSolver {
                 val mime = header.substringBefore(';').ifBlank { "image/png" }
                 mime to imageDataOrUrl.substring(commaIdx + 1)
             } else if (imageDataOrUrl.startsWith("http://") || imageDataOrUrl.startsWith("https://")) {
-                val imgReq = Request.Builder()
-                    .url(imageDataOrUrl)
-                    .apply {
-                        if (pageUrl.startsWith("http")) addHeader("Referer", pageUrl)
-                        if (cookieHeader.isNotBlank()) addHeader("Cookie", cookieHeader)
-                        if (userAgent.isNotBlank()) addHeader("User-Agent", userAgent)
-                    }
-                    .build()
-                httpClient.newCall(imgReq).execute().use { resp ->
-                    if (!resp.isSuccessful) error("Could not download captcha image (HTTP ${resp.code})")
-                    val bytes = resp.body?.bytes() ?: error("Empty captcha image")
-                    val mime = resp.header("Content-Type")?.substringBefore(';')?.trim()?.ifBlank { "image/png" } ?: "image/png"
-                    mime to Base64.encodeToString(bytes, Base64.NO_WRAP)
-                }
+                downloadCaptchaImage(imageDataOrUrl, pageUrl, cookieHeader, userAgent)
             } else {
                 error("Unsupported captcha image format")
             }
@@ -404,6 +392,53 @@ object AutoCaptchaSolver {
         }.onFailure {
             Log.w(CAPTCHA_TAG, "Gemini image captcha solve failed: ${it.message}")
         }
+    }
+
+    /**
+     * Downloads a captcha image. The image URL comes from page JavaScript (including ad iframes),
+     * so the page's cookies are sent only to the page's own origin, also after redirects.
+     */
+    private fun downloadCaptchaImage(
+        imageUrl: String,
+        pageUrl: String,
+        cookieHeader: String,
+        userAgent: String
+    ): Pair<String, String> {
+        val client = httpClient.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+        val page = pageUrl.toHttpUrlOrNull()
+        var url = imageUrl.toHttpUrlOrNull() ?: error("Invalid captcha image URL")
+
+        repeat(5) {
+            val sameOrigin = page != null &&
+                page.scheme == url.scheme && page.host == url.host && page.port == url.port
+            val request = Request.Builder()
+                .url(url)
+                .apply {
+                    if (page != null) {
+                        val referer = if (sameOrigin) pageUrl else "${page.scheme}://${page.host}/"
+                        addHeader("Referer", referer)
+                    }
+                    if (sameOrigin && cookieHeader.isNotBlank()) addHeader("Cookie", cookieHeader)
+                    if (userAgent.isNotBlank()) addHeader("User-Agent", userAgent)
+                }
+                .build()
+            client.newCall(request).execute().use { resp ->
+                if (resp.isRedirect) {
+                    url = resp.header("Location")?.let { url.resolve(it) }
+                        ?: error("Invalid captcha redirect")
+                } else {
+                    if (!resp.isSuccessful) error("Could not download captcha image (HTTP ${resp.code})")
+                    val mime = resp.header("Content-Type")?.substringBefore(';')?.trim().orEmpty()
+                    if (!mime.startsWith("image/", ignoreCase = true)) error("Captcha URL is not an image")
+                    val bytes = resp.body?.bytes() ?: error("Empty captcha image")
+                    return mime to Base64.encodeToString(bytes, Base64.NO_WRAP)
+                }
+            }
+        }
+        error("Too many captcha redirects")
     }
 
     /**
