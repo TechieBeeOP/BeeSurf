@@ -50,6 +50,8 @@ object FilterListManager {
                 if (line.isEmpty() || line.startsWith("!") || line.startsWith("[")) return@forEach
                 if (line.contains("##") || line.contains("#@#") || line.contains("#?#")) return@forEach
                 val isAllow = line.startsWith("@@")
+                // Skip path/option-scoped @@ exception rules so they don't accidentally disable the entire blocker on a site
+                if (isAllow && (line.contains("$") || line.contains("/") && line.indexOf('/') < line.length - 1)) return@forEach
                 val body = if (isAllow) line.removePrefix("@@") else line
                 if (!body.startsWith("||")) return@forEach
                 val domain = body.removePrefix("||")
@@ -58,7 +60,7 @@ object FilterListManager {
                     .substringBefore('$')
                     .lowercase()
                     .trim()
-                if (domain.isBlank() || !domain.contains('.')) return@forEach
+                if (domain.isBlank() || !domain.contains('.') || domain.contains('*')) return@forEach
                 rules.add(
                     FilterRuleEntity(
                         id = id++,
