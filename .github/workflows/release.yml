@@ -84,18 +84,18 @@ jobs:
           sed -i -E "s/versionCode = [0-9]+/versionCode = ${{ steps.version.outputs.versionCode }}/" app/build.gradle.kts
           sed -i -E "s/versionName = \"[^\"]*\"/versionName = \"${{ steps.version.outputs.version }}\"/" app/build.gradle.kts
 
-      - name: Apply logo.png to app icons
+      - name: Apply logo to app icons
         run: |
-          if [ ! -f "logo.png" ]; then
-            echo "::error::Root folder-এ 'logo.png' পাওয়া যায়নি।"
-            exit 1
-          fi
-
           python3 - <<'PY'
           from pathlib import Path
           from PIL import Image
 
-          src = Path("logo.png")
+          src = next((Path(p) for p in ["logo.jpg", "logo.jpeg", "logo.png"] if Path(p).is_file()), None)
+          if src is None:
+              print("::warning::Root folder-এ logo.jpg বা logo.png পাওয়া যায়নি; আগের আইকনই রাখা হচ্ছে।")
+              raise SystemExit(0)
+
+          print(f"Using icon source: {src}")
           res = Path("app/src/main/res")
           img = Image.open(src).convert("RGBA")
 
@@ -153,6 +153,10 @@ jobs:
             done
           fi
           git log -1 --oneline
+
+      - name: Cleanup temporary secrets
+        if: always()
+        run: rm -f my-upload-key.jks .env
 
       - name: Create GitHub Release with APK
         env:
