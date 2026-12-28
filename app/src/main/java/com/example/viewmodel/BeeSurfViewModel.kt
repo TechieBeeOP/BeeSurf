@@ -1130,7 +1130,9 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
     fun downloadDetectedMedia(
         resource: DetectedMediaResource,
         customFileName: String? = null,
-        convertTsToMp4: Boolean = _uiState.value.convertTsToMp4
+        convertTsToMp4: Boolean = _uiState.value.convertTsToMp4,
+        wifiOnly: Boolean = preferences.value.wifiOnlyDownloads,
+        startImmediately: Boolean = true
     ) {
         if (resource.isDrmProtected) {
             showMessage("DRM-protected stream cannot be downloaded")
@@ -1141,15 +1143,34 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
             resource = resource,
             customFileName = label,
             convertTsToMp4 = convertTsToMp4,
-            wifiOnly = preferences.value.wifiOnlyDownloads
+            wifiOnly = wifiOnly,
+            startImmediately = startImmediately
         )
         val suffix = if (resource.isHlsPlaylist && resource.segmentCount > 0) {
             " (${resource.segmentCount} parts)"
         } else {
             ""
         }
-        showMessage("Started download: $label$suffix")
+        showMessage(
+            if (startImmediately) "Started download: $label$suffix"
+            else "Added to queue: $label$suffix"
+        )
     }
+
+    fun updateMaxConcurrentDownloads(count: Int) =
+        viewModelScope.launch { repository.preferences.updateMaxConcurrentDownloads(count) }
+
+    fun updateDownloadPartsPerFile(parts: Int) =
+        viewModelScope.launch { repository.preferences.updateDownloadPartsPerFile(parts) }
+
+    fun updateSpeedLimitEnabled(enabled: Boolean) =
+        viewModelScope.launch { repository.preferences.updateSpeedLimitEnabled(enabled) }
+
+    fun updateSpeedLimitKbPerSec(kb: Int) =
+        viewModelScope.launch { repository.preferences.updateSpeedLimitKbPerSec(kb) }
+
+    fun updateApplySpeedLimitToAll(apply: Boolean) =
+        viewModelScope.launch { repository.preferences.updateApplySpeedLimitToAll(apply) }
 
     fun downloadDetectedMediaBatch(
         resources: List<DetectedMediaResource>,
