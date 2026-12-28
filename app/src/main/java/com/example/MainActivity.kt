@@ -452,12 +452,7 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                         onToggleWifiOnlyDownloads = viewModel::updateWifiOnlyDownloads,
                         onToggleAutoDetectMedia = viewModel::updateAutoDetectMedia,
                         onOpenDownloads = { viewModel.navigateTo(AppScreen.DOWNLOADS) },
-                        onOpenVideoGrabber = { viewModel.navigateTo(AppScreen.VIDEO_GRABBER) },
-                        onToggleAutoCaptcha = viewModel::updateAutoCaptchaEnabled,
-                        onCaptchaApiKeySave = {
-                            viewModel.updateCaptchaSolverApiKey(it)
-                            viewModel.showMessage("Captcha API key saved")
-                        }
+                        onOpenVideoGrabber = { viewModel.navigateTo(AppScreen.VIDEO_GRABBER) }
                     )
                 }
 
@@ -508,6 +503,7 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                 AppScreen.DOWNLOADS -> {
                     DownloadsScreen(
                         downloads = downloads,
+                        preferences = preferences,
                         onBack = { viewModel.navigateBack() },
                         onEnqueueManualUrl = { url, name ->
                             ensureDownloadNotifPermission()
@@ -526,7 +522,12 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                             if (!viewModel.downloadManager.shareDownloadedFile(entity)) {
                                 viewModel.showMessage("Unable to share ${entity.fileName}")
                             }
-                        }
+                        },
+                        onUpdateMaxConcurrent = viewModel::updateMaxConcurrentDownloads,
+                        onUpdatePartsPerFile = viewModel::updateDownloadPartsPerFile,
+                        onToggleSpeedLimit = viewModel::updateSpeedLimitEnabled,
+                        onUpdateSpeedLimitKb = viewModel::updateSpeedLimitKbPerSec,
+                        onToggleApplySpeedLimitToAll = viewModel::updateApplySpeedLimitToAll
                     )
                 }
 
@@ -771,9 +772,15 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                 detectedMedia = activeTabDetectedMedia,
                 convertTsToMp4 = uiState.convertTsToMp4,
                 onToggleConvertTsToMp4 = viewModel::setConvertTsToMp4,
-                onDownloadSingle = { res, customName, convertTs ->
-                    ensureDownloadNotifPermission()
-                    viewModel.downloadDetectedMedia(res, customName, convertTs)
+                onDownloadSingle = { res, customName, convertTs, wifiOnly, startImmediately ->
+                    if (startImmediately) ensureDownloadNotifPermission()
+                    viewModel.downloadDetectedMedia(
+                        resource = res,
+                        customFileName = customName,
+                        convertTsToMp4 = convertTs,
+                        wifiOnly = wifiOnly,
+                        startImmediately = startImmediately
+                    )
                 },
                 onDownloadBatch = { items, convertTs ->
                     ensureDownloadNotifPermission()
