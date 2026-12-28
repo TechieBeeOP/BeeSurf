@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ai.AiAssistantMode
 import com.example.data.db.DownloadStatus
 import com.example.data.prefs.WallpaperOption
+import com.example.engine.FileUploadBridge
 import com.example.engine.UrlResolver
 import com.example.ui.browser.BrowserScreen
 import com.example.ui.features.AdBlockerScreen
@@ -86,8 +87,15 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: BeeSurfViewModel by viewModels()
 
+    private val fileUploadLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            FileUploadBridge.onResult(result.resultCode, result.data)
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        FileUploadBridge.launcher = { intent -> fileUploadLauncher.launch(intent) }
 
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -99,6 +107,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             BeeSurfAppRoot(viewModel = viewModel)
         }
+    }
+
+    override fun onDestroy() {
+        FileUploadBridge.launcher = null
+        if (isFinishing) FileUploadBridge.cancel()
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {

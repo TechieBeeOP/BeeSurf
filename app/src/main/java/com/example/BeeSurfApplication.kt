@@ -6,10 +6,19 @@ import com.example.data.prefs.UserPreferencesRepository
 import com.example.data.repository.BeeSurfRepository
 import com.example.downloads.DownloadManagerEngine
 import com.example.engine.AdFilterEngine
+import com.example.network.SecureDns
 import com.example.wallet.Web3KeyVault
 import com.example.wallet.Web3RpcClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 class BeeSurfApplication : Application() {
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     lateinit var database: BeeSurfDatabase
         private set
@@ -35,5 +44,12 @@ class BeeSurfApplication : Application() {
         downloadManager = DownloadManagerEngine(this, repository)
         web3KeyVault = Web3KeyVault(this)
         web3RpcClient = Web3RpcClient()
+
+        appScope.launch {
+            preferencesRepository.preferencesFlow
+                .map { it.dohProviderId }
+                .distinctUntilChanged()
+                .collect { SecureDns.apply(this@BeeSurfApplication, it) }
+        }
     }
 }
