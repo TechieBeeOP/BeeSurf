@@ -1,92 +1,164 @@
-<p align="center">
-  <img src="beesurf.png" width="140" alt="BeeSurf Logo" />
-</p>
+name: Release
 
-<h1 align="center">BeeSurf</h1>
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'ভার্সন বাড়ানোর ধরন'
+        type: choice
+        options: [patch, minor, major]
+        default: patch
 
-<p align="center">
-  <strong>Liquid Glass browser for Android</strong><br/>
-  A clean, translucent browser with Speed Dial, built-in tools and a floating glass interface.
-</p>
+permissions:
+  contents: write
 
-<p align="center">
-  <img alt="Platform" src="https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white" />
-  <img alt="Min SDK" src="https://img.shields.io/badge/minSdk-24-blue" />
-  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white" />
-  <img alt="Release" src="https://img.shields.io/github/v/release/TechieBeeOP/BeeSurf?label=latest" />
-</p>
+concurrency:
+  group: release
+  cancel-in-progress: false
 
----
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-## ✨ Features
+      - name: Check required secrets
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          MISSING=0
+          for VAR in GEMINI_API_KEY KEYSTORE_BASE64 STORE_PASSWORD KEY_PASSWORD; do
+            if [ -z "${!VAR}" ]; then
+              echo "::error::Secret '$VAR' খালি বা যোগ করা নেই। Settings → Secrets and variables → Actions-এ যোগ করুন।"
+              MISSING=1
+            fi
+          done
+          exit $MISSING
 
-- 🫧 **Liquid Glass UI**: translucent frosted surfaces with live blur, reflection and adjustable translucency.
-- 🌗 **Dark and Light themes**: switch between Dark Obsidian, Light Frost, or follow the system.
-- ⚡ **Speed Dial**: quick access shortcuts in a bento grid layout.
-- 🔍 **Search and URL bar**: choose your search engine, use voice or visual search.
-- 🗂️ **Tabs popup**: switch, create, close and restore tabs without leaving the page.
-- 🧰 **Apps & Power Tools**: wallet, bookmarks, downloads, extensions, ad-blocker, desktop mode and more.
-- 🎬 **Video Grabber**: detect and save videos from web pages with the built-in media sniffer.
-- 👛 **Built-in Web3 Wallet & Extensions**: manage a multi-chain crypto wallet and use browser extensions directly inside BeeSurf.
-- 🛡️ **Ad-blocker** and DNS-over-HTTPS support.
-- 🧩 **Widgets**: weather, battery, storage and quick events on the home screen.
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
 
-## 📸 Screens
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.3.1
 
-<p align="center">
-  <img src="screenshots/1.png" width="260" alt="Screen 1" />
-  <img src="screenshots/2.png" width="260" alt="Screen 2" />
-  <img src="screenshots/3.png" width="260" alt="Screen 3" />
-</p>
+      - name: Calculate next version
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          LATEST=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)
+          if [ -z "$LATEST" ]; then
+            NEW="1.1.0"
+          else
+            IFS='.' read -r MAJ MIN PAT <<< "${LATEST#v}"
+            case "$BUMP" in
+              major) MAJ=$((MAJ+1)); MIN=0; PAT=0 ;;
+              minor) MIN=$((MIN+1)); PAT=0 ;;
+              *)     PAT=$((PAT+1)) ;;
+            esac
+            NEW="$MAJ.$MIN.$PAT"
+          fi
 
-## 🚀 Installation
+          CODE=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts | head -n1)
+          NEW_CODE=$((CODE+1))
 
-1. Open the **[Releases](../../releases)** page.
-2. Download the latest `BeeSurf-vX.Y.Z.apk` file.
-3. Install it on your Android device (allow installation from unknown sources if asked).
+          echo "version=$NEW" >> "$GITHUB_OUTPUT"
+          echo "tag=v$NEW" >> "$GITHUB_OUTPUT"
+          echo "versionCode=$NEW_CODE" >> "$GITHUB_OUTPUT"
+          echo "পরবর্তী ভার্সন: v$NEW, versionCode: $NEW_CODE (আগের ট্যাগ: ${LATEST:-নেই})"
 
-## 🛠️ Build from source
+      - name: Update app version in build.gradle.kts
+        run: |
+          sed -i -E "s/versionCode = [0-9]+/versionCode = ${{ steps.version.outputs.versionCode }}/" app/build.gradle.kts
+          sed -i -E "s/versionName = \"[^\"]*\"/versionName = \"${{ steps.version.outputs.version }}\"/" app/build.gradle.kts
 
-**Requirements**
+      - name: Apply logo to app icons
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
 
-- Android Studio (latest stable)
-- JDK 17
-- Gradle 9.3.1 (managed by the wrapper)
+          src = next((Path(p) for p in ["logo.jpg", "logo.jpeg", "logo.png"] if Path(p).is_file()), None)
+          if src is None:
+              raise SystemExit("::error::Root folder-এ 'logo.jpg' বা 'logo.png' পাওয়া যায়নি।")
 
-**Steps**
+          print(f"Using icon source: {src}")
+          res = Path("app/src/main/res")
+          img = Image.open(src).convert("RGBA")
 
-```bash
-git clone https://github.com/TechieBeeOP/BeeSurf.git
-cd BeeSurf
-```
+          (res / "drawable").mkdir(parents=True, exist_ok=True)
+          img.save(res / "drawable/ic_beesurf_launcher_logo.png", "PNG")
 
-Create a `.env` file in the project root:
+          sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
 
-```env
-GEMINI_API_KEY=your_api_key_here
-```
+          for folder, px in sizes.items():
+              out_dir = res / folder
+              out_dir.mkdir(parents=True, exist_ok=True)
+              resized = img.resize((px, px), Image.Resampling.LANCZOS)
+              resized.save(out_dir / "ic_launcher.png", "PNG")
+              resized.save(out_dir / "ic_launcher_round.png", "PNG")
+          PY
 
-Then open the project in Android Studio and run the `app` configuration.
+      - name: Create .env file
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: echo "GEMINI_API_KEY=${GEMINI_API_KEY}" > .env
 
-## 🤖 Automated releases
+      - name: Restore signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: echo "$KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
 
-Every release is built by GitHub Actions. Trigger it manually from **Actions → Release → Run workflow**, choose `patch`, `minor` or `major`, and the workflow will:
+      - name: Build release APK
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle :app:assembleRelease --no-daemon
 
-1. Bump the version and `versionCode`.
-2. Build a signed release APK.
-3. Create a tagged GitHub Release with the APK attached.
+      - name: Rename APK
+        run: |
+          mv app/build/outputs/apk/release/app-release.apk \
+            "app/build/outputs/apk/release/BeeSurf-${{ steps.version.outputs.tag }}.apk"
 
-## 🔐 Security
+      - name: Commit and push version bump and icons
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add app/build.gradle.kts app/src/main/res/mipmap-* app/src/main/res/drawable/ic_beesurf_launcher_logo.png
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(release): ${{ steps.version.outputs.tag }} [skip ci]"
+            for i in 1 2 3; do
+              git pull --rebase origin main && git push origin HEAD:main && break
+              echo "পুশ ব্যর্থ, আবার চেষ্টা হচ্ছে ($i/3)..."
+              sleep 5
+            done
+          fi
+          git log -1 --oneline
 
-- Keep your API keys and signing keys out of the repository.
-- Store signing passwords only in GitHub Secrets.
-
-## 👨‍💻 Developer
-
-Developed by **TechieBeeOP**
-
-📥 Telegram : https://t.me/techiebeeop
-
-## 📄 License
-
-Monirul Islam
+      - name: Create GitHub Release with APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.version.outputs.tag }}" \
+            "app/build/outputs/apk/release/BeeSurf-${{ steps.version.outputs.tag }}.apk" \
+            --target "$(git rev-parse HEAD)" \
+            --title "BeeSurf ${{ steps.version.outputs.tag }}" \
+            --generate-notes
