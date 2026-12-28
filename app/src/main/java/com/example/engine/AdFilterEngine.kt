@@ -23,17 +23,29 @@ class AdFilterEngine {
     )
 
     private val snapshot = AtomicReference(RuleSnapshot())
+    private var localRules: List<FilterRuleEntity> = emptyList()
+    private var downloadedRules: List<FilterRuleEntity> = emptyList()
 
     /** pattern (lowercase) -> number of requests blocked by that rule */
     private val hitCounts = ConcurrentHashMap<String, Int>()
 
     fun updateRules(rules: List<FilterRuleEntity>) {
-        val enabled = rules.filter { it.isEnabled }
-        val allow = enabled
+        localRules = rules
+        rebuildSnapshot()
+    }
+
+    fun updateDownloadedRules(rules: List<FilterRuleEntity>) {
+        downloadedRules = rules
+        rebuildSnapshot()
+    }
+
+    private fun rebuildSnapshot() {
+        val merged = (localRules + downloadedRules).filter { it.isEnabled }
+        val allow = merged
             .filter { it.category == "ALLOWLIST" }
             .map { it.pattern.lowercase().trim() }
             .toSet()
-        val blocks = enabled.filter { it.category != "ALLOWLIST" }
+        val blocks = merged.filter { it.category != "ALLOWLIST" }
         snapshot.set(RuleSnapshot(blockRules = blocks, allowHosts = allow))
     }
 
