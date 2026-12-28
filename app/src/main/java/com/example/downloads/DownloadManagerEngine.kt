@@ -27,11 +27,16 @@ import com.example.data.repository.BeeSurfRepository
 import com.example.engine.DetectedMediaResource
 import com.example.engine.MediaRequestHeaders
 import com.example.engine.MediaStreamInspector
+import com.example.network.SecureDns
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.io.File
@@ -61,14 +66,17 @@ class DownloadManagerEngine(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeJobs = ConcurrentHashMap<String, Job>()
     private val transferMetaById = ConcurrentHashMap<String, DownloadTransferMeta>()
+    private val _activeCount = MutableStateFlow(0)
+    val activeCount: StateFlow<Int> = _activeCount.asStateFlow()
     private val httpClient = OkHttpClient.Builder()
+        .dns(SecureDns)
         .followRedirects(true)
         .followSslRedirects(true)
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)
         .build()
 
-    private val channelId = "beesurf_downloads"
+    private val channelId = CHANNEL_ID
     private val downloadsDir: File by lazy {
         File(context.filesDir, "downloads").apply { mkdirs() }
     }
@@ -275,8 +283,12 @@ class DownloadManagerEngine(
         }
     }
 
+    fun pauseAllActive() {
+        activeJobs.keys.toList().forEach { pauseDownload(it) }
+    }
+
     fun pauseDownload(id: String) {
-        activeJobs.remove(id)?.cancel()
+        stopJob(id)
         scope.launch {
             val item = repository.getDownload(id) ?: return@launch
             if (item.status == DownloadStatus.DOWNLOADING || item.status == DownloadStatus.QUEUED) {
@@ -293,7 +305,7 @@ class DownloadManagerEngine(
     }
 
     fun cancelDownload(id: String) {
-        activeJobs.remove(id)?.cancel()
+        stopJob(id)
         scope.launch {
             val item = repository.getDownload(id) ?: return@launch
             deleteStoredTarget(item.localPath)
@@ -308,7 +320,7 @@ class DownloadManagerEngine(
     }
 
     fun deleteDownloadRecord(id: String) {
-        activeJobs.remove(id)?.cancel()
+        stopJob(id)
         transferMetaById.remove(id)
         scope.launch {
             val item = repository.getDownload(id)
@@ -325,7 +337,7 @@ class DownloadManagerEngine(
             isHls = MediaStreamInspector.classifyUrl(entity.sourceUrl) == MediaStreamInspector.CandidateKind.HLS
         )
 
-        val job = scope.launch {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 if (meta.isHls) {
                     runHlsTransfer(entity, meta)
@@ -343,10 +355,33 @@ class DownloadManagerEngine(
                     )
                 )
             } finally {
-                activeJobs.remove(entity.id)
+                // Remove only this job: a resumed transfer may already have replaced it.
+                coroutineContext[Job]?.let { activeJobs.remove(entity.id, it) }
+                publishActiveCount()
             }
         }
         activeJobs[entity.id] = job
+        publishActiveCount()
+        startForegroundDownloadService()
+        job.start()
+    }
+
+    private fun stopJob(id: String) {
+        activeJobs.remove(id)?.cancel()
+        publishActiveCount()
+        (context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(id.hashCode())
+    }
+
+    @Synchronized
+    private fun publishActiveCount() {
+        _activeCount.value = activeJobs.size
+    }
+
+    private fun startForegroundDownloadService() {
+        // Android can refuse this if the app is in the background; the download still runs then.
+        runCatching {
+            ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+        }
     }
 
     private suspend fun runHlsTransfer(entity: DownloadEntity, meta: DownloadTransferMeta) {
@@ -640,6 +675,10 @@ class DownloadManagerEngine(
             counter++
         }
         return candidate
+    }
+
+    companion object {
+        const val CHANNEL_ID = "beesurf_downloads"
     }
 
     private fun ensureNotificationChannel() {
