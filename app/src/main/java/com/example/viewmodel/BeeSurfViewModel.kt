@@ -277,6 +277,10 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
             _uiState.update { it.copy(pendingExternalAppPrompt = prompt) }
         }
 
+        override fun onOpenInNewTabRequested(url: String, isPrivate: Boolean) {
+            openUrlOrSearch(url, openInNewTab = true, isPrivate = isPrivate)
+        }
+
         override fun onEngineNotice(message: String) {
             showMessage(message)
         }

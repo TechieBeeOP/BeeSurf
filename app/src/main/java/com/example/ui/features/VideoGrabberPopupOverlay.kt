@@ -130,6 +130,7 @@ fun VideoGrabberPopupOverlay(
     var showFilterMenu by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<DetectedMediaResource?>(null) }
+    var confirmTarget by remember { mutableStateOf<DetectedMediaResource?>(null) }
 
     val filteredAndSorted = remember(detectedMedia, filterType, hideSmallPreviews, sortMode) {
         detectedMedia
@@ -533,14 +534,14 @@ fun VideoGrabberPopupOverlay(
                                                     selectedIds + item.id
                                                 }
                                             } else {
-                                                onDownloadSingle(item, null, convertTsToMp4)
+                                                confirmTarget = item
                                             }
                                         },
                                         onDownload = {
                                             if (item.isDrmProtected) {
                                                 onNotify("DRM-protected stream cannot be downloaded")
                                             } else {
-                                                onDownloadSingle(item, null, convertTsToMp4)
+                                                confirmTarget = item
                                             }
                                         },
                                         onStreamPreview = { onStreamInNewTab(item) },
@@ -651,6 +652,101 @@ fun VideoGrabberPopupOverlay(
                 }
             }
         }
+    }
+
+
+    // 1DM-style "Download file!" Confirmation Dialog when tapping any detected file
+    confirmTarget?.let { target ->
+        var draftName by remember(target.id) { mutableStateOf(target.title) }
+        var wifiOnly by remember(target.id) { mutableStateOf(false) }
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val freeStorageText = remember {
+            runCatching {
+                val stat = android.os.StatFs(android.os.Environment.getDataDirectory().path)
+                val avail = formatBytes(stat.availableBytes)
+                val total = formatBytes(stat.totalBytes)
+                "$avail / $total free"
+            }.getOrDefault("Storage info unavailable")
+        }
+        val fileSizeText = remember(target.sizeBytes, target.isEstimatedSize) {
+            if (target.sizeBytes > 0L) {
+                val b = formatBytes(target.sizeBytes)
+                if (target.isEstimatedSize) "~$b" else b
+            } else {
+                "Unknown size"
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { confirmTarget = null },
+            title = { Text("Download file!") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = target.url,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = {
+                            clipboard.setText(AnnotatedString(target.url))
+                            onNotify("Link copied")
+                        }) { Text("Copy") }
+                        TextButton(onClick = {
+                            val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(android.content.Intent.EXTRA_TEXT, target.url)
+                            }
+                            runCatching {
+                                context.startActivity(android.content.Intent.createChooser(sendIntent, "Share link"))
+                            }
+                        }) { Text("Share") }
+                    }
+                    OutlinedTextField(
+                        value = draftName,
+                        onValueChange = { draftName = it },
+                        label = { Text("Save as") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = "Size: $fileSizeText  •  Storage: $freeStorageText",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { wifiOnly = !wifiOnly }
+                    ) {
+                        Checkbox(checked = wifiOnly, onCheckedChange = { wifiOnly = it })
+                        Text("Wi-Fi only", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(onClick = {
+                        val finalName = draftName.trim().ifBlank { target.title }
+                        onDownloadSingle(target, finalName, convertTsToMp4)
+                        onNotify("Added to queue: $finalName")
+                        confirmTarget = null
+                    }) { Text("ADD") }
+                    Button(onClick = {
+                        val finalName = draftName.trim().ifBlank { target.title }
+                        onDownloadSingle(target, finalName, convertTsToMp4)
+                        confirmTarget = null
+                    }) { Text("START") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmTarget = null }) { Text("CANCEL") }
+            }
+        )
     }
 
     // Rename & Download dialog

@@ -38,7 +38,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -92,6 +95,7 @@ fun TabsPopupOverlay(
 
     val regularCount = tabs.count { !it.isPrivate }
     val privateCount = tabs.count { it.isPrivate }
+    var showClosedSection by remember { mutableStateOf(false) }
     val filteredTabs = remember(tabs, showPrivate) {
         tabs.filter { it.isPrivate == showPrivate }.sortedBy { it.sortOrder }
     }
@@ -162,21 +166,36 @@ fun TabsPopupOverlay(
                             ) {
                                 PopupModeChip(
                                     label = "Tabs ($regularCount)",
-                                    selected = !showPrivate,
+                                    selected = !showPrivate && !showClosedSection,
                                     accent = glassStyle.accentColor,
                                     primaryText = primaryText,
                                     secondaryText = secondaryText,
-                                    onClick = { onTogglePrivate(false) },
+                                    onClick = {
+                                        showClosedSection = false
+                                        onTogglePrivate(false)
+                                    },
                                     testTag = "tabs_popup_regular_chip"
                                 )
                                 PopupModeChip(
                                     label = "Private ($privateCount)",
-                                    selected = showPrivate,
+                                    selected = showPrivate && !showClosedSection,
                                     accent = Color(0xFFA78BFA),
                                     primaryText = primaryText,
                                     secondaryText = secondaryText,
-                                    onClick = { onTogglePrivate(true) },
+                                    onClick = {
+                                        showClosedSection = false
+                                        onTogglePrivate(true)
+                                    },
                                     testTag = "tabs_popup_private_chip"
+                                )
+                                PopupModeChip(
+                                    label = "Closed (${closedTabs.size})",
+                                    selected = showClosedSection,
+                                    accent = Color(0xFF34D399),
+                                    primaryText = primaryText,
+                                    secondaryText = secondaryText,
+                                    onClick = { showClosedSection = true },
+                                    testTag = "tabs_popup_closed_chip"
                                 )
                             }
 
@@ -203,7 +222,34 @@ fun TabsPopupOverlay(
                             modifier = Modifier.fillMaxWidth(),
                             contentPadding = PaddingValues(vertical = 6.dp)
                         ) {
-                            if (filteredTabs.isEmpty()) {
+                            if (showClosedSection) {
+                                if (closedTabs.isEmpty()) {
+                                    item(key = "popup_empty_closed") {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 20.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "No recently closed tabs",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = secondaryText
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    items(closedTabs.take(20), key = { "closed_tab_${it.id}" }) { closed ->
+                                        ClosedTabPopupRow(
+                                            title = closed.title.ifBlank { UrlResolver.extractDisplayHost(closed.url) },
+                                            url = closed.url,
+                                            primaryText = primaryText,
+                                            secondaryText = secondaryText,
+                                            onClick = { onRestoreClosedTab(closed) }
+                                        )
+                                    }
+                                }
+                            } else if (filteredTabs.isEmpty()) {
                                 item(key = "popup_empty_tabs") {
                                     Row(
                                         modifier = Modifier
@@ -273,35 +319,6 @@ fun TabsPopupOverlay(
                                             color = Color(0xFFF87171)
                                         )
                                     }
-                                }
-                            }
-
-                            // Recently Closed Tabs section (matching iOS 26 Safari list style)
-                            if (!showPrivate && closedTabs.isNotEmpty()) {
-                                item(key = "popup_closed_header") {
-                                    HorizontalDivider(
-                                        color = dividerColor,
-                                        thickness = 0.7.dp,
-                                        modifier = Modifier.padding(top = 6.dp, bottom = 6.dp)
-                                    )
-                                    Text(
-                                        text = "Recently Closed Tabs",
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 12.sp
-                                        ),
-                                        color = secondaryText,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                                    )
-                                }
-                                items(closedTabs.take(8), key = { "closed_${it.id}" }) { closed ->
-                                    ClosedTabPopupRow(
-                                        title = closed.title.ifBlank { UrlResolver.extractDisplayHost(closed.url) },
-                                        url = closed.url,
-                                        primaryText = primaryText,
-                                        secondaryText = secondaryText,
-                                        onClick = { onRestoreClosedTab(closed) }
-                                    )
                                 }
                             }
                         }

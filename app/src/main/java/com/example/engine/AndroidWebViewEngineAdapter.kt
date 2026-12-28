@@ -349,6 +349,19 @@ class AndroidWebViewEngineAdapter(
                         callbacks.onAdBlocked(tabId, -1L, pageHosts[tabId].orEmpty())
                         return false
                     }
+                    if (!isDialog) {
+                        val hit = view?.hitTestResult
+                        val extraUrl = hit?.extra
+                        if (hit != null &&
+                            (hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE ||
+                                hit.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) &&
+                            !extraUrl.isNullOrBlank() &&
+                            UrlResolver.isSafeBrowsableUrl(extraUrl)
+                        ) {
+                            callbacks.onOpenInNewTabRequested(extraUrl, isPrivate)
+                            return false
+                        }
+                    }
                     val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
                     val popupId = "popup_${UUID.randomUUID().toString().take(8)}"
                     val popupView = createHardenedPopupWebView(

@@ -79,6 +79,11 @@ data class UserPreferences(
     val dappInjectionEnabled: Boolean = true,
     val walletAutoLockMinutes: Int = 5,
     val desktopModeEnabled: Boolean = false,
+    val maxConcurrentDownloads: Int = 2,
+    val downloadPartsPerFile: Int = 4,
+    val speedLimitEnabled: Boolean = false,
+    val speedLimitKbPerSec: Int = 512,
+    val applySpeedLimitToAll: Boolean = true,
     val autoCaptchaEnabled: Boolean = true,
     val captchaSolverApiKey: String = ""
 )
@@ -116,6 +121,11 @@ class UserPreferencesRepository(private val context: Context) {
         val DAPP_INJECTION = booleanPreferencesKey("dapp_injection")
         val WALLET_LOCK_MIN = intPreferencesKey("wallet_lock_min")
         val DESKTOP_MODE = booleanPreferencesKey("desktop_mode")
+        val MAX_CONCURRENT_DL = intPreferencesKey("max_concurrent_downloads")
+        val DL_PARTS_PER_FILE = intPreferencesKey("download_parts_per_file")
+        val SPEED_LIMIT_ENABLED = booleanPreferencesKey("speed_limit_enabled")
+        val SPEED_LIMIT_KB = intPreferencesKey("speed_limit_kb")
+        val APPLY_SPEED_ALL = booleanPreferencesKey("apply_speed_limit_all")
         val AUTO_CAPTCHA = booleanPreferencesKey("auto_captcha")
         val CAPTCHA_API_KEY = stringPreferencesKey("captcha_api_key")
     }
@@ -155,6 +165,11 @@ class UserPreferencesRepository(private val context: Context) {
             dappInjectionEnabled = p[Keys.DAPP_INJECTION] ?: true,
             walletAutoLockMinutes = p[Keys.WALLET_LOCK_MIN] ?: 5,
             desktopModeEnabled = p[Keys.DESKTOP_MODE] ?: false,
+            maxConcurrentDownloads = (p[Keys.MAX_CONCURRENT_DL] ?: 2).coerceIn(1, 6),
+            downloadPartsPerFile = (p[Keys.DL_PARTS_PER_FILE] ?: 4).coerceIn(1, 16),
+            speedLimitEnabled = p[Keys.SPEED_LIMIT_ENABLED] ?: false,
+            speedLimitKbPerSec = (p[Keys.SPEED_LIMIT_KB] ?: 512).coerceIn(64, 10240),
+            applySpeedLimitToAll = p[Keys.APPLY_SPEED_ALL] ?: true,
             autoCaptchaEnabled = spAutoCaptcha ?: p[Keys.AUTO_CAPTCHA] ?: true,
             captchaSolverApiKey = spCaptchaKey ?: p[Keys.CAPTCHA_API_KEY] ?: ""
         )
@@ -267,6 +282,26 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun updateDesktopModeEnabled(enabled: Boolean) {
         context.beeSurfDataStore.edit { it[Keys.DESKTOP_MODE] = enabled }
+    }
+
+    suspend fun updateMaxConcurrentDownloads(count: Int) {
+        context.beeSurfDataStore.edit { it[Keys.MAX_CONCURRENT_DL] = count.coerceIn(1, 6) }
+    }
+
+    suspend fun updateDownloadPartsPerFile(parts: Int) {
+        context.beeSurfDataStore.edit { it[Keys.DL_PARTS_PER_FILE] = parts.coerceIn(1, 16) }
+    }
+
+    suspend fun updateSpeedLimitEnabled(enabled: Boolean) {
+        context.beeSurfDataStore.edit { it[Keys.SPEED_LIMIT_ENABLED] = enabled }
+    }
+
+    suspend fun updateSpeedLimitKbPerSec(kb: Int) {
+        context.beeSurfDataStore.edit { it[Keys.SPEED_LIMIT_KB] = kb.coerceIn(64, 10240) }
+    }
+
+    suspend fun updateApplySpeedLimitToAll(apply: Boolean) {
+        context.beeSurfDataStore.edit { it[Keys.APPLY_SPEED_ALL] = apply }
     }
 
     suspend fun updateAutoCaptchaEnabled(enabled: Boolean) {

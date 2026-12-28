@@ -37,6 +37,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,6 +93,7 @@ fun VerticalTabManagerScreen(
     val glassStyle = LocalGlassStyle.current
     val regularCount = tabs.count { !it.isPrivate }
     val privateCount = tabs.count { it.isPrivate }
+    var showClosed by remember { mutableStateOf(false) }
     val filteredTabs = tabs.filter { it.isPrivate == showPrivate }.sortedBy { it.sortOrder }
 
     Box(
@@ -136,17 +141,30 @@ fun VerticalTabManagerScreen(
                     Row(modifier = Modifier.fillMaxSize().padding(3.dp)) {
                         TabModeSegment(
                             label = "Tabs ($regularCount)",
-                            selected = !showPrivate,
+                            selected = !showPrivate && !showClosed,
                             accent = glassStyle.accentColor,
-                            onClick = { onTogglePrivate(false) },
+                            onClick = {
+                                showClosed = false
+                                onTogglePrivate(false)
+                            },
                             modifier = Modifier.weight(1f).testTag("tabs_regular_segment")
                         )
                         TabModeSegment(
                             label = "Private ($privateCount)",
-                            selected = showPrivate,
+                            selected = showPrivate && !showClosed,
                             accent = Color(0xFFA78BFA),
-                            onClick = { onTogglePrivate(true) },
+                            onClick = {
+                                showClosed = false
+                                onTogglePrivate(true)
+                            },
                             modifier = Modifier.weight(1f).testTag("tabs_private_segment")
+                        )
+                        TabModeSegment(
+                            label = "Closed (${closedTabs.size})",
+                            selected = showClosed,
+                            accent = Color(0xFF34D399),
+                            onClick = { showClosed = true },
+                            modifier = Modifier.weight(1f).testTag("tabs_closed_segment")
                         )
                     }
                 }
@@ -168,7 +186,7 @@ fun VerticalTabManagerScreen(
             }
 
             // Recently Closed Restore Tray (when viewing regular tabs)
-            if (!showPrivate && closedTabs.isNotEmpty()) {
+            if (false) {
                 LazyRow(
                     modifier = Modifier
                         .widthIn(max = 600.dp)
@@ -200,8 +218,83 @@ fun VerticalTabManagerScreen(
                 }
             }
 
-            // Vertical Stack Tab Cards
-            if (filteredTabs.isEmpty()) {
+            // Vertical Stack Tab Cards / Closed Tabs Section
+            if (showClosed) {
+                if (closedTabs.isEmpty()) {
+                    Box(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            SolarLineDuotoneIcon(
+                                kind = SolarIconKind.HISTORY,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                contentDescription = null,
+                                size = 50.dp
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = "No recently closed tabs",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 100.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(closedTabs, key = { "vtm_closed_${it.id}" }) { closed ->
+                            LiquidGlassSurface(
+                                modifier = Modifier
+                                    .widthIn(max = 560.dp)
+                                    .fillMaxWidth()
+                                    .clickable(role = Role.Button) { onRestoreClosedTab(closed) },
+                                shape = RoundedCornerShape(20.dp),
+                                tone = GlassTone.OBSIDIAN_PANEL,
+                                elevation = 8.dp
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    SolarLineDuotoneIcon(
+                                        kind = SolarIconKind.HISTORY,
+                                        tint = Color(0xFF34D399),
+                                        contentDescription = null,
+                                        size = 20.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = closed.title.ifBlank { UrlResolver.extractDisplayHost(closed.url) },
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = UrlResolver.extractDisplayHost(closed.url),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Text(
+                                        text = "Restore",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = Color(0xFF34D399)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (filteredTabs.isEmpty()) {
                 Box(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.Center

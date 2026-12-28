@@ -126,6 +126,7 @@ interface BrowserEngineCallbacks {
     fun onScrollDirectionChanged(tabId: String, dy: Int, scrollY: Int) {}
     fun onWebLongPress(tabId: String, target: WebLongPressTarget) {}
     fun onExternalAppPromptRequested(prompt: PendingExternalAppPrompt) {}
+    fun onOpenInNewTabRequested(url: String, isPrivate: Boolean) {}
     fun onEngineNotice(message: String) {}
 }
 
