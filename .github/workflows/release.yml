@@ -84,6 +84,40 @@ jobs:
           sed -i -E "s/versionCode = [0-9]+/versionCode = ${{ steps.version.outputs.versionCode }}/" app/build.gradle.kts
           sed -i -E "s/versionName = \"[^\"]*\"/versionName = \"${{ steps.version.outputs.version }}\"/" app/build.gradle.kts
 
+      - name: Apply logo.png to app icons
+        run: |
+          if [ ! -f "logo.png" ]; then
+            echo "::error::Root folder-এ 'logo.png' পাওয়া যায়নি।"
+            exit 1
+          fi
+
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+
+          src = Path("logo.png")
+          res = Path("app/src/main/res")
+          img = Image.open(src).convert("RGBA")
+
+          (res / "drawable").mkdir(parents=True, exist_ok=True)
+          img.save(res / "drawable/ic_beesurf_launcher_logo.png", "PNG")
+
+          sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+
+          for folder, px in sizes.items():
+              out_dir = res / folder
+              out_dir.mkdir(parents=True, exist_ok=True)
+              resized = img.resize((px, px), Image.Resampling.LANCZOS)
+              resized.save(out_dir / "ic_launcher.png", "PNG")
+              resized.save(out_dir / "ic_launcher_round.png", "PNG")
+          PY
+
       - name: Create .env file
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -105,17 +139,19 @@ jobs:
           mv app/build/outputs/apk/release/app-release.apk \
             "app/build/outputs/apk/release/BeeSurf-${{ steps.version.outputs.tag }}.apk"
 
-      - name: Commit and push version bump
+      - name: Commit and push version bump and icons
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add app/build.gradle.kts
-          git commit -m "chore(release): ${{ steps.version.outputs.tag }} [skip ci]"
-          for i in 1 2 3; do
-            git pull --rebase origin main && git push origin HEAD:main && break
-            echo "পুশ ব্যর্থ, আবার চেষ্টা হচ্ছে ($i/3)..."
-            sleep 5
-          done
+          git add app/build.gradle.kts app/src/main/res/mipmap-* app/src/main/res/drawable/ic_beesurf_launcher_logo.png
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(release): ${{ steps.version.outputs.tag }} [skip ci]"
+            for i in 1 2 3; do
+              git pull --rebase origin main && git push origin HEAD:main && break
+              echo "পুশ ব্যর্থ, আবার চেষ্টা হচ্ছে ($i/3)..."
+              sleep 5
+            done
+          fi
           git log -1 --oneline
 
       - name: Create GitHub Release with APK
