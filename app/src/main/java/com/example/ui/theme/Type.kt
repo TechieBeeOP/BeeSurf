@@ -15,7 +15,6 @@ val GoogleSansRounded = FontFamily(
     Font(R.font.google_sans_rounded, FontWeight.Bold)
 )
 
-// Keep existing symbol aliases pointing to GoogleSansRounded so all screens update seamlessly
 val PlusJakartaSans = GoogleSansRounded
 val JetBrainsMono = GoogleSansRounded
 
