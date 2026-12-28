@@ -96,7 +96,8 @@ class DownloadManagerEngine(
         headers: MediaRequestHeaders = MediaRequestHeaders(),
         isHls: Boolean = MediaStreamInspector.classifyUrl(url) == MediaStreamInspector.CandidateKind.HLS,
         convertTsToMp4: Boolean = true,
-        audioTrackUrl: String? = null
+        audioTrackUrl: String? = null,
+        startImmediately: Boolean = true
     ): String {
         val id = UUID.randomUUID().toString()
         val effectiveHeaders = if (headers.cookie.isBlank()) {
@@ -141,11 +142,20 @@ class DownloadManagerEngine(
         )
         scope.launch {
             repository.upsertDownload(initial)
+            if (!startImmediately) {
+                repository.upsertDownload(
+                    initial.copy(
+                        status = DownloadStatus.PAUSED,
+                        errorMessage = "Added to queue • Tap Resume to start"
+                    )
+                )
+                return@launch
+            }
             if (wifiOnly && !isWifiConnected()) {
                 repository.upsertDownload(
                     initial.copy(
                         status = DownloadStatus.PAUSED,
-                        errorMessage = "Waiting for Wi-Fi (Wi-Fi Only enabled in Settings)"
+                        errorMessage = "Waiting for Wi-Fi (Wi-Fi Only enabled)"
                     )
                 )
                 return@launch
@@ -159,7 +169,8 @@ class DownloadManagerEngine(
         resource: DetectedMediaResource,
         customFileName: String? = null,
         convertTsToMp4: Boolean = true,
-        wifiOnly: Boolean
+        wifiOnly: Boolean,
+        startImmediately: Boolean = true
     ): String {
         val headers = MediaRequestHeaders(
             referer = resource.refererUrl,
@@ -175,7 +186,8 @@ class DownloadManagerEngine(
             headers = headers,
             isHls = resource.isHlsPlaylist || MediaStreamInspector.classifyUrl(resource.url) == MediaStreamInspector.CandidateKind.HLS,
             convertTsToMp4 = convertTsToMp4,
-            audioTrackUrl = resource.audioTrackUrl
+            audioTrackUrl = resource.audioTrackUrl,
+            startImmediately = startImmediately
         )
     }
 
@@ -658,7 +670,7 @@ class DownloadManagerEngine(
 
     private fun sanitizeFileName(name: String): String {
         val cleaned = name.substringAfterLast('/').substringAfterLast('\\')
-            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            .replace(Regex("[^\p{L}\p{M}\p{N}._\- ]"), "_")
             .trim('_')
         return cleaned.ifBlank { "download_${System.currentTimeMillis()}" }.take(90)
     }
