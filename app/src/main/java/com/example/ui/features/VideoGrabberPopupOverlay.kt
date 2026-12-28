@@ -110,7 +110,7 @@ fun VideoGrabberPopupOverlay(
     detectedMedia: List<DetectedMediaResource>,
     convertTsToMp4: Boolean,
     onToggleConvertTsToMp4: (Boolean) -> Unit,
-    onDownloadSingle: (resource: DetectedMediaResource, customFileName: String?, convertTsToMp4: Boolean) -> Unit,
+    onDownloadSingle: (resource: DetectedMediaResource, customFileName: String?, convertTsToMp4: Boolean, wifiOnly: Boolean, startImmediately: Boolean) -> Unit,
     onDownloadBatch: (resources: List<DetectedMediaResource>, convertTsToMp4: Boolean) -> Unit,
     onStreamInNewTab: (DetectedMediaResource) -> Unit,
     onResetAndRescan: () -> Unit,
@@ -732,13 +732,13 @@ fun VideoGrabberPopupOverlay(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TextButton(onClick = {
                         val finalName = draftName.trim().ifBlank { target.title }
-                        onDownloadSingle(target, finalName, convertTsToMp4)
+                        onDownloadSingle(target, finalName, convertTsToMp4, wifiOnly, false)
                         onNotify("Added to queue: $finalName")
                         confirmTarget = null
                     }) { Text("ADD") }
                     Button(onClick = {
                         val finalName = draftName.trim().ifBlank { target.title }
-                        onDownloadSingle(target, finalName, convertTsToMp4)
+                        onDownloadSingle(target, finalName, convertTsToMp4, wifiOnly, true)
                         confirmTarget = null
                     }) { Text("START") }
                 }
@@ -770,7 +770,7 @@ fun VideoGrabberPopupOverlay(
                 TextButton(
                     onClick = {
                         val finalName = draftName.trim().ifBlank { target.title }
-                        onDownloadSingle(target, finalName, convertTsToMp4)
+                        onDownloadSingle(target, finalName, convertTsToMp4, false, true)
                         renameTarget = null
                     }
                 ) { Text("Download") }
