@@ -58,7 +58,7 @@ class AndroidWebViewEngineAdapter(
             val status = FilterListManager.refreshIfNeeded(context)
             if (status.ok) {
                 val rules = FilterListManager.loadRules(context)
-                adFilterEngine.updateRules(rules)
+                adFilterEngine.updateDownloadedRules(rules)
                 callbacks.onEngineNotice("ফিল্টার লোড: ${rules.size} নিয়ম। ${status.message}")
             } else {
                 callbacks.onEngineNotice("ফিল্টার লোড ব্যর্থ: ${status.message}")
