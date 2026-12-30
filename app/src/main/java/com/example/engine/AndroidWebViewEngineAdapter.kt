@@ -286,11 +286,6 @@ class AndroidWebViewEngineAdapter(
                     callbacks.onAdBlocked(tabId, -1L, UrlResolver.extractDisplayHost(url))
                     return@setDownloadListener
                 }
-                val lastTouch = lastUserTouchAt[tabId] ?: 0L
-                if (System.currentTimeMillis() - lastTouch > 8_000L) {
-                    callbacks.onEngineNotice("Blocked an automatic download")
-                    return@setDownloadListener
-                }
                 val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
                 callbacks.onDownloadRequested(url, fileName, mimeType ?: "application/octet-stream")
             }
