@@ -1,3 +1,4 @@
+```kotlin
 package com.example.extensions.gecko
 
 import android.content.Context
@@ -80,7 +81,7 @@ object GeckoAddonManager {
         val controller = runtime.webExtensionController
 
         runOnMain {
-            controller.promptDelegate = object : WebExtensionController.PromptDelegate {
+            controller.setPromptDelegate(object : WebExtensionController.PromptDelegate {
                 override fun onInstallPromptRequest(
                     extension: WebExtension,
                     permissions: Array<out String>,
@@ -136,9 +137,9 @@ object GeckoAddonManager {
                 ): GeckoResult<AllowOrDeny> {
                     return GeckoResult.fromValue(AllowOrDeny.ALLOW)
                 }
-            }
+            })
 
-            controller.addonManagerDelegate = object : WebExtensionController.AddonManagerDelegate {
+            controller.setAddonManagerDelegate(object : WebExtensionController.AddonManagerDelegate {
                 override fun onInstalled(extension: WebExtension) {
                     Log.i(TAG, "Add-on installed: ${extension.id}")
                     refreshInstalledAddons()
@@ -160,7 +161,7 @@ object GeckoAddonManager {
                 override fun onReady(extension: WebExtension) {
                     refreshInstalledAddons()
                 }
-            }
+            })
 
             refreshInstalledAddons { current ->
                 if (ensureDefaultUblock && current.none { it.id == UBO_ID }) {
@@ -432,3 +433,4 @@ object GeckoAddonManager {
         )
     }
 }
+```
