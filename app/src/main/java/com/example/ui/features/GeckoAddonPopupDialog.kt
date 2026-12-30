@@ -93,7 +93,7 @@ fun GeckoAddonPopupDialog(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT
                             )
-                            setBackend(GeckoView.BACKEND_TEXTURE_VIEW)
+                            setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)
                             coverUntilFirstPaint(Color.TRANSPARENT)
                             setSession(popup.session)
                         }
