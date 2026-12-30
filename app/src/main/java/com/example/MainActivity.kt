@@ -56,6 +56,7 @@ import com.example.ui.features.AdBlockerScreen
 import com.example.ui.features.BookmarksScreen
 import com.example.ui.features.DAppConsentDialog
 import com.example.ui.features.DownloadsScreen
+import com.example.ui.features.ExtensionsQuickPickerDialog
 import com.example.ui.features.ExtensionsScreen
 import com.example.ui.features.GeckoAddonInstallDialog
 import com.example.ui.features.GeckoAddonPopupDialog
@@ -148,6 +149,7 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
     val geckoAddons by viewModel.geckoAddons.collectAsStateWithLifecycle()
     val pendingGeckoInstallPrompt by viewModel.pendingGeckoInstallPrompt.collectAsStateWithLifecycle()
     val activeGeckoAddonPopup by viewModel.activeGeckoAddonPopup.collectAsStateWithLifecycle()
+    val isExtensionsPickerOpen by viewModel.isExtensionsPickerOpen.collectAsStateWithLifecycle()
     val isGeckoAddonBusy by viewModel.isGeckoAddonBusy.collectAsStateWithLifecycle()
     val amoCatalog by viewModel.amoCatalog.collectAsStateWithLifecycle()
     val isAmoLoading by viewModel.isAmoLoading.collectAsStateWithLifecycle()
@@ -385,7 +387,7 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                         onToggleBookmark = viewModel::toggleBookmarkForActivePage,
                         onNavigateUrl = { viewModel.openUrlOrSearch(it) },
                         onReloadOrStop = viewModel::reloadOrStopActiveTab,
-                        onOpenExtensions = { viewModel.navigateTo(AppScreen.EXTENSIONS) },
+                        onOpenExtensions = { viewModel.openExtensionsPicker() },
                         onDismissLongPress = viewModel::dismissLongPress,
                         onLongPressOpenInApp = viewModel::openUrlInExternalApp,
                         onLongPressOpenNewTab = { url ->
@@ -679,7 +681,7 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                                 }
                                 ActionMenuItemType.EXTENSIONS -> {
                                     viewModel.dismissActionMenu()
-                                    viewModel.navigateTo(AppScreen.EXTENSIONS)
+                                    viewModel.openExtensionsPicker()
                                 }
                                 ActionMenuItemType.GEMINI_AI -> {
                                     viewModel.openAiAssistant(AiAssistantMode.GEMINI)
@@ -821,6 +823,17 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                 onFind = { query, forward -> viewModel.findInActiveTab(query, forward) },
                 onClose = viewModel::closeFindInPage
             )
+
+            if (isExtensionsPickerOpen) {
+                ExtensionsQuickPickerDialog(
+                    addons = geckoAddons,
+                    isGeckoActive = viewModel.engineCapabilities.engineId == "gecko",
+                    onSelectAddon = { addon -> viewModel.openGeckoAddonPopup(addon.id) },
+                    onOpenManageScreen = { viewModel.navigateTo(AppScreen.EXTENSIONS) },
+                    onOpenAmoStore = { viewModel.openOfficialAmoStore() },
+                    onDismiss = { viewModel.dismissExtensionsPicker() }
+                )
+            }
 
             activeGeckoAddonPopup?.let { addonPopup ->
                 GeckoAddonPopupDialog(

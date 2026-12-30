@@ -1284,6 +1284,18 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
     val isGeckoAddonBusy: StateFlow<Boolean> = GeckoAddonManager.isBusy
     val activeGeckoAddonPopup: StateFlow<GeckoAddonPopupState?> = GeckoAddonManager.activePopup
 
+    private val _isExtensionsPickerOpen = MutableStateFlow(false)
+    val isExtensionsPickerOpen: StateFlow<Boolean> = _isExtensionsPickerOpen.asStateFlow()
+
+    fun openExtensionsPicker() {
+        refreshGeckoAddons()
+        _isExtensionsPickerOpen.value = true
+    }
+
+    fun dismissExtensionsPicker() {
+        _isExtensionsPickerOpen.value = false
+    }
+
     private val _amoCatalog = MutableStateFlow<List<AmoAddonCatalogItem>>(emptyList())
     val amoCatalog: StateFlow<List<AmoAddonCatalogItem>> = _amoCatalog.asStateFlow()
 

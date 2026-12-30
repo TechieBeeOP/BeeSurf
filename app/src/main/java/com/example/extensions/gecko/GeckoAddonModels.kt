@@ -15,6 +15,7 @@ data class GeckoAddonItem(
     val homepageUrl: String? = null,
     val amoListingUrl: String? = null,
     val optionsPageUrl: String? = null,
+    val baseUrl: String? = null,
     val isEnabled: Boolean = true,
     val allowedInPrivateBrowsing: Boolean = false,
     val requiredPermissions: List<String> = emptyList(),

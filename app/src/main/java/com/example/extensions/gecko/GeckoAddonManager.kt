@@ -258,7 +258,7 @@ object GeckoAddonManager {
         }
     }
 
-    private fun openPopupSession(extension: WebExtension): GeckoResult<GeckoSession> {
+    private fun openPopupSession(extension: WebExtension, initialUrl: String? = null): GeckoResult<GeckoSession> {
         val runtime = attachedRuntime ?: return GeckoResult.fromValue(null)
         closeActivePopup()
 
@@ -285,10 +285,14 @@ object GeckoAddonManager {
             }
         })
         session.open(runtime)
+        if (!initialUrl.isNullOrBlank()) {
+            session.loadUri(initialUrl)
+        }
         _activePopup.value = GeckoAddonPopupState(
             addonId = extension.id,
             name = name,
-            session = session
+            session = session,
+            popupUrl = initialUrl
         )
         return GeckoResult.fromValue(session)
     }
@@ -297,6 +301,87 @@ object GeckoAddonManager {
      * Triggers an installed Firefox extension's popup window (e.g. MetaMask, uBlock Origin).
      * Falls back to opening its options page or notifying if the extension has no popup UI.
      */
+    /**
+     * Attaches session-level ActionDelegates for all installed extensions so popup requests
+     * fired against the active tab session (like MetaMask & uBlock Origin) are always captured.
+     */
+    fun attachSession(session: GeckoSession) {
+        val current = _installedAddons.value
+        if (current.isEmpty()) return
+        runOnMain {
+            current.forEach { item ->
+                val ext = item.extensionRef ?: return@forEach
+                attachSessionDelegate(session, ext)
+            }
+        }
+    }
+
+    private fun attachSessionDelegate(session: GeckoSession, extension: WebExtension) {
+        if (extension.isBuiltIn) return
+        runCatching {
+            session.webExtensionController.setActionDelegate(
+                extension,
+                object : WebExtension.ActionDelegate {
+                    override fun onBrowserAction(
+                        ext: WebExtension,
+                        s: GeckoSession?,
+                        action: WebExtension.Action
+                    ) {
+                        val merged = defaultActions[ext.id]?.let { action.withDefault(it) } ?: action
+                        defaultActions[ext.id] = merged
+                        updateHasActionFlag(ext.id, true)
+                    }
+
+                    override fun onPageAction(
+                        ext: WebExtension,
+                        s: GeckoSession?,
+                        action: WebExtension.Action
+                    ) {
+                        if (!defaultActions.containsKey(ext.id)) {
+                            defaultActions[ext.id] = action
+                            updateHasActionFlag(ext.id, true)
+                        }
+                    }
+
+                    override fun onOpenPopup(
+                        ext: WebExtension,
+                        action: WebExtension.Action
+                    ): GeckoResult<GeckoSession> {
+                        return openPopupSession(ext)
+                    }
+
+                    override fun onTogglePopup(
+                        ext: WebExtension,
+                        action: WebExtension.Action
+                    ): GeckoResult<GeckoSession> {
+                        val cur = _activePopup.value
+                        if (cur != null && cur.addonId == ext.id) {
+                            closeActivePopup()
+                            return GeckoResult.fromValue(null)
+                        }
+                        return openPopupSession(ext)
+                    }
+                }
+            )
+        }
+    }
+
+    private fun resolveFallbackPopupUrl(item: GeckoAddonItem): String? {
+        val base = item.baseUrl?.takeIf { it.isNotBlank() }?.let {
+            if (it.endsWith("/")) it else "$it/"
+        }
+        val idLower = item.id.lowercase()
+        val nameLower = item.name.lowercase()
+        if (base != null) {
+            return when {
+                idLower.contains("metamask") || nameLower.contains("metamask") -> "${base}home.html"
+                idLower.contains("ublock") || nameLower.contains("ublock") -> "${base}popup-fenix.html"
+                else -> item.optionsPageUrl ?: "${base}popup.html"
+            }
+        }
+        return item.optionsPageUrl ?: item.amoListingUrl
+    }
+
     fun openExtensionPopup(addonId: String) {
         val item = _installedAddons.value.firstOrNull { it.id == addonId }
         if (item == null) {
@@ -315,17 +400,29 @@ object GeckoAddonManager {
 
         item.extensionRef?.let { attachExtensionDelegates(it) }
 
+        val ext = item.extensionRef
         val action = defaultActions[addonId]
+        val popupBefore = _activePopup.value
         runOnMain {
             if (action != null) {
-                action.click()
-            } else {
-                // Fallback: open options page if available, otherwise open popup session directly
-                val fallbackUrl = item.optionsPageUrl ?: item.amoListingUrl
+                runCatching { action.click() }
+                // Safety fallback: if GeckoView did not invoke onOpenPopup within 350ms,
+                // directly load the extension's real moz-extension:// popup page in the dialog.
+                mainHandler.postDelayed({
+                    val stillSame = _activePopup.value === popupBefore || _activePopup.value?.addonId != addonId
+                    if (stillSame && ext != null) {
+                        val fallbackUrl = resolveFallbackPopupUrl(item)
+                        if (!fallbackUrl.isNullOrBlank()) {
+                            openPopupSession(ext, initialUrl = fallbackUrl)
+                        }
+                    }
+                }, 350L)
+            } else if (ext != null) {
+                val fallbackUrl = resolveFallbackPopupUrl(item)
                 if (!fallbackUrl.isNullOrBlank()) {
-                    openTabListener?.invoke(fallbackUrl)
+                    openPopupSession(ext, initialUrl = fallbackUrl)
                 } else {
-                    emitNotice("${item.name} has no popup window ready yet")
+                    emitNotice("${item.name} has no popup window available")
                 }
             }
         }
@@ -599,6 +696,7 @@ object GeckoAddonManager {
             homepageUrl = meta.homepageUrl?.takeIf { it.isNotBlank() },
             amoListingUrl = meta.amoListingUrl?.takeIf { it.isNotBlank() },
             optionsPageUrl = meta.optionsPageUrl?.takeIf { it.isNotBlank() },
+            baseUrl = meta.baseUrl?.takeIf { it.isNotBlank() },
             isEnabled = meta.enabled,
             allowedInPrivateBrowsing = meta.allowedInPrivateBrowsing,
             requiredPermissions = meta.requiredPermissions?.toList().orEmpty(),

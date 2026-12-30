@@ -127,6 +127,7 @@ class GeckoEngineAdapter(
 
         attachDelegates(session, tabId, isPrivate)
         session.open(runtime(context))
+        GeckoAddonManager.attachSession(session)
         view.setSession(session)
 
         tabs[tabId] = TabHandle(session, view, container, isPrivate)

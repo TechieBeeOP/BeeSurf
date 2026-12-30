@@ -1,17 +1,16 @@
 package com.example.ui.features
 
+import android.graphics.Color
 import android.view.ViewGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -22,7 +21,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -36,7 +34,8 @@ import org.mozilla.geckoview.GeckoView
 
 /**
  * Interactive popup window hosting a live Firefox WebExtension popup session
- * (for example MetaMask wallet popup, uBlock Origin dashboard, or AdBlocker controls).
+ * (MetaMask wallet popup, uBlock Origin dashboard, AdBlocker controls, etc.).
+ * Uses TextureView backend so it renders cleanly inside a Compose Dialog above any webpage.
  */
 @Composable
 fun GeckoAddonPopupDialog(
@@ -61,7 +60,6 @@ fun GeckoAddonPopupDialog(
             tonalElevation = 8.dp
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Header bar
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -88,7 +86,6 @@ fun GeckoAddonPopupDialog(
                     }
                 }
 
-                // Live GeckoView rendering the extension popup UI
                 AndroidView(
                     factory = { ctx ->
                         GeckoView(ctx).apply {
@@ -96,6 +93,8 @@ fun GeckoAddonPopupDialog(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT
                             )
+                            setBackend(GeckoView.BACKEND_TEXTURE_VIEW)
+                            coverUntilFirstPaint(Color.TRANSPARENT)
                             setSession(popup.session)
                         }
                     },
@@ -112,15 +111,7 @@ fun GeckoAddonPopupDialog(
                         .fillMaxWidth()
                         .weight(1f)
                 )
-
-                Spacer(modifier = Modifier.width(0.dp))
             }
-        }
-    }
-
-    DisposableEffect(popup.session) {
-        onDispose {
-            // Session is closed by GeckoAddonManager.closeActivePopup()
         }
     }
 }
