@@ -320,13 +320,11 @@ class GeckoEngineAdapter(
         }
 
         /**
-         * Installs uBlock Origin from AMO once per runtime. The extension is allowed in private
-         * tabs so blocking applies everywhere. Failure is logged and browsing continues without it.
+         * Installs uBlock Origin from AMO once per runtime. Failure is logged and browsing continues.
          */
         private fun installUblockOrigin(runtime: GeckoRuntime) {
             runtime.webExtensionController.install(UBO_XPI_URL).accept(
                 { extension ->
-                    extension?.setAllowedInPrivateBrowsing(true)
                     android.util.Log.i("GeckoEngine", "uBlock Origin installed: ${extension?.id}")
                 },
                 { error ->
