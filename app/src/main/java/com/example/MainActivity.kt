@@ -78,6 +78,7 @@ import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.BeeSurfTheme
 import com.example.ui.theme.GlassWhite
 import com.example.ui.theme.LocalGlassStyle
+import com.example.ui.theme.ForceLightTheme
 import com.example.ui.theme.LocalHazeState
 import com.example.viewmodel.AppScreen
 import com.example.viewmodel.BeeSurfViewModel
@@ -501,6 +502,7 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                 }
 
                 AppScreen.DOWNLOADS -> {
+                    ForceLightTheme {
                     DownloadsScreen(
                         downloads = downloads,
                         preferences = preferences,
@@ -529,6 +531,7 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                         onUpdateSpeedLimitKb = viewModel::updateSpeedLimitKbPerSec,
                         onToggleApplySpeedLimitToAll = viewModel::updateApplySpeedLimitToAll
                     )
+                    }
                 }
 
                 AppScreen.VIDEO_GRABBER, AppScreen.VIDEO_HUB -> {
