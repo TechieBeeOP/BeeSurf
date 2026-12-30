@@ -244,7 +244,27 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
         }
 
         override fun onDownloadRequested(url: String, suggestedFileName: String, mimeType: String) {
-            startDownload(url, suggestedFileName, mimeType)
+            if (!UrlResolver.isSafeBrowsableUrl(url)) return
+            val tabId = _uiState.value.activeTabId
+            val ext = suggestedFileName.substringAfterLast('.', "").lowercase()
+                .ifBlank { mimeType.substringAfter('/', "file").lowercase() }
+            val resource = DetectedMediaResource(
+                id = "dl-" + url.hashCode().toString(),
+                url = url,
+                title = suggestedFileName.substringBeforeLast('.', suggestedFileName),
+                format = ext,
+                qualityLabel = "File",
+                mimeType = mimeType,
+                sourcePageHost = UrlResolver.extractDisplayHost(url),
+                isHlsPlaylist = false
+            )
+            _uiState.update { current ->
+                val list = current.detectedMediaByTab[tabId].orEmpty()
+                if (list.any { it.url == resource.url }) current
+                else current.copy(detectedMediaByTab = current.detectedMediaByTab + (tabId to (listOf(resource) + list)))
+            }
+            // Open the "File(s) detected" popup right away so the user confirms before anything starts
+            _uiState.update { it.copy(isVideoGrabberPopupOpen = true) }
         }
 
         override fun onDAppRequest(request: DAppBridgeRequest) {
