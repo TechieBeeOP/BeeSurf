@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import android.net.Uri
 import android.webkit.URLUtil
 import android.widget.FrameLayout
+import com.example.extensions.gecko.GeckoAddonManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,6 +41,7 @@ class GeckoEngineAdapter(
 
     init {
         statusListener = { message -> callbacks.onEngineNotice(message) }
+        GeckoAddonManager.setNoticeListener { message -> callbacks.onEngineNotice(message) }
     }
 
     private val tabs = ConcurrentHashMap<String, TabHandle>()
@@ -61,7 +63,7 @@ class GeckoEngineAdapter(
         supportsNativeCrxBackgroundWorkers = false,
         supportsContentScriptExtensions = true,
         supportsHardwareAcceleration = true,
-        supportsAdInterception = true, // uBlock Origin installed in runtime() (step 4)
+        supportsAdInterception = true, // Full Firefox AMO add-on service + uBlock Origin via GeckoAddonManager
         supportsWeb3Eip1193Bridge = false // step 8
     )
 
@@ -185,6 +187,12 @@ class GeckoEngineAdapter(
         handle.view.releaseSession()
         handle.session.close()
         _tabStates.update { it - tabId }
+    }
+
+    /** Ensures GeckoRuntime and [GeckoAddonManager] are ready before opening the Add-ons screen. */
+    fun ensureAddonRuntimeReady() {
+        runtime(context)
+        GeckoAddonManager.refreshInstalledAddons()
     }
 
     override fun releaseAll() {
@@ -315,48 +323,16 @@ class GeckoEngineAdapter(
         @Volatile
         private var statusListener: ((String) -> Unit)? = null
 
-        private const val UBO_XPI_URL = "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi"
+        fun isRuntimeAttached(): Boolean = sRuntime != null
 
         /** GeckoRuntime can only be created once per process. */
         private fun runtime(context: Context): GeckoRuntime {
             return sRuntime ?: synchronized(this) {
                 sRuntime ?: GeckoRuntime.create(context.applicationContext).also {
                     sRuntime = it
-                    installUblockOrigin(it)
+                    GeckoAddonManager.attachRuntime(it, ensureDefaultUblock = true)
                 }
             }
-        }
-
-        /**
-         * Installs uBlock Origin from AMO once per runtime and enables it in private browsing.
-         * Failure is logged and browsing continues.
-         */
-        private fun installUblockOrigin(runtime: GeckoRuntime) {
-            runtime.webExtensionController.install(UBO_XPI_URL).accept(
-                { extension ->
-                    if (extension != null) {
-                        runtime.webExtensionController
-                            .setAllowedInPrivateBrowsing(extension, true)
-                            .accept(
-                                {
-                                    android.util.Log.i("GeckoEngine", "uBlock Origin installed (private browsing enabled): ${extension.id}")
-                                    statusListener?.invoke("uBlock Origin is active")
-                                },
-                                { error ->
-                                    android.util.Log.w("GeckoEngine", "uBlock Origin private browsing enable failed", error)
-                                    statusListener?.invoke("uBlock Origin is active (normal mode)")
-                                }
-                            )
-                    } else {
-                        android.util.Log.i("GeckoEngine", "uBlock Origin installed: null")
-                        statusListener?.invoke("uBlock Origin is active")
-                    }
-                },
-                { error ->
-                    android.util.Log.w("GeckoEngine", "uBlock Origin install failed", error)
-                    statusListener?.invoke("uBlock Origin not loaded: ${error?.message ?: "unknown error"}")
-                }
-            )
         }
     }
                            }
