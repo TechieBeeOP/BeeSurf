@@ -874,6 +874,22 @@ class AndroidWebViewEngineAdapter(
         mainHandler.post { webViews[tabId]?.stopLoading() }
     }
 
+    override fun findInPage(tabId: String, query: String, forward: Boolean) {
+        mainHandler.post {
+            val wv = webViews[tabId] ?: return@post
+            if (query.isBlank()) {
+                wv.clearMatches()
+                return@post
+            }
+            wv.findAllAsync(query)
+            wv.findNext(forward)
+        }
+    }
+
+    override fun clearFindInPage(tabId: String) {
+        mainHandler.post { webViews[tabId]?.clearMatches() }
+    }
+
     override fun scanActivePageMedia(tabId: String) {
         mainHandler.post {
             webViews[tabId]?.let { injectMediaProbe(it) }

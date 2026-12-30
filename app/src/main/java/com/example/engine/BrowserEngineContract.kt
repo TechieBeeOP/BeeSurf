@@ -147,6 +147,8 @@ interface BrowserEngineProvider {
     fun goForward(tabId: String)
     fun reload(tabId: String)
     fun stopLoading(tabId: String)
+    fun findInPage(tabId: String, query: String, forward: Boolean)
+    fun clearFindInPage(tabId: String)
     fun updateVisibleBarInsets(tabId: String, topDp: Int, bottomDp: Int)
     fun scanActivePageMedia(tabId: String)
     fun clearMediaForTab(tabId: String)
