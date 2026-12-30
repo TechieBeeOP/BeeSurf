@@ -107,8 +107,8 @@ fun AppsPowerToolsOverlay(
     val isDark = glassStyle.isDark
 
     // Dark: unchanged. Light: white text for readability over the glass sheet.
-    val titleColor = if (isDark) GlassWhite else Color.White
-    val subtitleColor = if (isDark) GlassWhite.copy(alpha = 0.68f) else Color.White.copy(alpha = 0.85f)
+    val titleColor = if (isDark) GlassWhite else Color.Black
+    val subtitleColor = if (isDark) GlassWhite.copy(alpha = 0.68f) else Color.Black.copy(alpha = 0.68f)
 
     val downloadsSub = if (activeDownloadsCount > 0) "$activeDownloadsCount active" else "Queue"
 
