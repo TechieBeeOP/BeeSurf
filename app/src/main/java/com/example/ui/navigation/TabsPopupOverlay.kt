@@ -89,8 +89,8 @@ fun TabsPopupOverlay(
 ) {
     val glassStyle = LocalGlassStyle.current
     // Dark: unchanged. Light: white text and icons for readability over the glass.
-    val primaryText = if (glassStyle.isDark) GlassWhite else Color.White
-    val secondaryText = if (glassStyle.isDark) GlassWhite.copy(alpha = 0.64f) else Color.White.copy(alpha = 0.85f)
+    val primaryText = if (glassStyle.isDark) GlassWhite else Color.Black
+    val secondaryText = if (glassStyle.isDark) GlassWhite.copy(alpha = 0.64f) else Color.Black.copy(alpha = 0.68f)
     val dividerColor = if (glassStyle.isDark) GlassWhite.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.25f)
 
     val regularCount = tabs.count { !it.isPrivate }
