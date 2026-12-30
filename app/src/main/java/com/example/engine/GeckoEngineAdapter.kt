@@ -278,7 +278,7 @@ class GeckoEngineAdapter(
         }
 
         val fromTitle = pageTitle
-            .split('|', '-', '–', '—')
+            .split('|', '-', '\u2013', '\u2014')
             .first()
             .trim()
             .takeIf { it.isNotBlank() && !it.equals("New Tab", ignoreCase = true) }
@@ -286,8 +286,8 @@ class GeckoEngineAdapter(
         val fromToken = decodePackageToken(lastSegment)
 
         val base = (fromTitle ?: fromToken ?: URLUtil.guessFileName(url, null, null).substringBeforeLast('.'))
-            .replace(Regex("[\\/:*?"<>|]"), "_")
-            .replace(Regex("\s+"), " ")
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            .replace(Regex("\\s+"), " ")
             .take(80)
             .ifBlank { "download" }
 
@@ -299,7 +299,7 @@ class GeckoEngineAdapter(
         if (token.length < 8) return null
         return try {
             val decoded = String(android.util.Base64.decode(token, android.util.Base64.DEFAULT), Charsets.UTF_8)
-            if (Regex("^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$").matches(decoded)) decoded else null
+            if (Regex("^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$").matches(decoded)) decoded else null
         } catch (_: Exception) {
             null
         }
@@ -323,6 +323,7 @@ class GeckoEngineAdapter(
         @Volatile
         private var statusListener: ((String) -> Unit)? = null
 
+
         fun isRuntimeAttached(): Boolean = sRuntime != null
 
         /** GeckoRuntime can only be created once per process. */
@@ -335,4 +336,4 @@ class GeckoEngineAdapter(
             }
         }
     }
-                           }
+}
