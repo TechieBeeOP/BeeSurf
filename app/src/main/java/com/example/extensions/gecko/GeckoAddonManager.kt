@@ -1,4 +1,3 @@
-```kotlin
 package com.example.extensions.gecko
 
 import android.content.Context
@@ -17,13 +16,6 @@ import org.mozilla.geckoview.WebExtensionController
 import java.io.File
 import java.util.UUID
 
-/**
- * Manages the full lifecycle of official Mozilla Firefox WebExtensions on top of GeckoView:
- * - Attaches [WebExtensionController.PromptDelegate] & [WebExtensionController.AddonManagerDelegate]
- * - Supports installing signed `.xpi` extensions from AMO (addons.mozilla.org), remote URLs, or local files
- * - Auto-installs uBlock Origin once on first Gecko startup (if not already present)
- * - Supports listing, enabling/disabling, private browsing toggle, updating, and uninstalling
- */
 object GeckoAddonManager {
 
     private const val TAG = "GeckoAddonManager"
@@ -69,9 +61,6 @@ object GeckoAddonManager {
         }
     }
 
-    /**
-     * Connects this manager to the singleton [GeckoRuntime]. Safe to call multiple times.
-     */
     fun attachRuntime(runtime: GeckoRuntime, ensureDefaultUblock: Boolean = true) {
         if (attachedRuntime === runtime) {
             refreshInstalledAddons()
@@ -89,18 +78,12 @@ object GeckoAddonManager {
                     dataCollectionPermissions: Array<out String>
                 ): GeckoResult<WebExtension.PermissionPromptResponse> {
                     val meta = extension.metaData
-                    // Allow silent first-run bootstrap for uBlock Origin only
-                    if (silentBootstrapIds.remove(extension.id) || silentBootstrapIds.remove(UBO_ID) && extension.id == UBO_ID) {
+                    if (silentBootstrapIds.remove(extension.id) || (silentBootstrapIds.remove(UBO_ID) && extension.id == UBO_ID)) {
                         return GeckoResult.fromValue(
-                            WebExtension.PermissionPromptResponse(
-                                /* isPermissionsGranted = */ true,
-                                /* isPrivateModeGranted = */ true,
-                                /* isTechnicalAndInteractionDataGranted = */ false
-                            )
+                            WebExtension.PermissionPromptResponse(true, true, false)
                         )
                     }
 
-                    // Reject any stale pending prompt before presenting the new one
                     pendingPromptResult?.complete(
                         WebExtension.PermissionPromptResponse(false, false, false)
                     )
@@ -297,9 +280,9 @@ object GeckoAddonManager {
         _pendingInstallPrompt.value = null
         pending?.complete(
             WebExtension.PermissionPromptResponse(
-                /* isPermissionsGranted = */ grantPermissions,
-                /* isPrivateModeGranted = */ grantPermissions && allowPrivateBrowsing,
-                /* isTechnicalAndInteractionDataGranted = */ false
+                grantPermissions,
+                grantPermissions && allowPrivateBrowsing,
+                false
             )
         )
     }
@@ -433,4 +416,3 @@ object GeckoAddonManager {
         )
     }
 }
-```
