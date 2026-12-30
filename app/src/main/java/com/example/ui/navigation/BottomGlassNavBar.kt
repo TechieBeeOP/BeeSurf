@@ -105,10 +105,11 @@ fun BottomGlassNavBar(
     val isDark = glassStyle.isDark
 
     // Icon & label palette: dark mode unchanged, light mode now white for readability over the glass
-    val activeIconColor = if (isDark) Color(0xFFFFFFFF) else Color(0xFFFFFFFF)
-    val inactiveIconColor = if (isDark) Color(0xFFCBD5E1) else Color(0xFFFFFFFF).copy(alpha = 0.85f)
-    val activeLabelColor = if (isDark) Color(0xFFF1F5F9) else Color(0xFFFFFFFF)
-    val inactiveLabelColor = if (isDark) Color(0xFFF1F5F9).copy(alpha = 0.82f) else Color(0xFFFFFFFF).copy(alpha = 0.85f)
+    // Dark mode keeps the light glyphs; light mode uses dark glyphs so they stay visible on white pages
+    val activeIconColor = if (isDark) Color(0xFFFFFFFF) else Color(0xFF0F172A)
+    val inactiveIconColor = if (isDark) Color(0xFFCBD5E1) else Color(0xFF334155)
+    val activeLabelColor = if (isDark) Color(0xFFF1F5F9) else Color(0xFF0F172A)
+    val inactiveLabelColor = if (isDark) Color(0xFFF1F5F9).copy(alpha = 0.82f) else Color(0xFF334155)
 
     // Dual-theme frosted glass capsule (more transparent in both modes):
     // Dark Mode: rgba(15, 23, 42, 0.30) tint / 0.40 fallback, 20dp blur, 1dp border rgba(255, 255, 255, 0.16)

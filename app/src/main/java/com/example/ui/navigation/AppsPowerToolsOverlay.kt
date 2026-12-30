@@ -62,7 +62,7 @@ enum class PowerToolAction {
     DOWNLOADS,
     EXTENSIONS,
     TOGGLE_AD_BLOCKER,
-    CAST_TV,
+    FIND_IN_PAGE,
     TOGGLE_DESKTOP_VIEW,
     TOGGLE_AUTO_THEME,
     SETTINGS,
@@ -178,15 +178,15 @@ fun AppsPowerToolsOverlay(
                 testTag = "power_tool_ad_blocker"
             ),
             PowerToolCardSpec(
-                action = PowerToolAction.CAST_TV,
-                title = "Cast TV",
-                subtitle = "Chromecast",
-                icon = SolarIconKind.CAST,
-                badgeLightBg = Color(0xFFDEF1FF),
-                badgeLightBorder = Color(0xFFBAE6FD),
-                badgeLightIcon = Color(0xFF0284C7),
-                badgeDarkTint = Color(0xFF38BDF8),
-                testTag = "power_tool_cast_tv"
+                action = PowerToolAction.FIND_IN_PAGE,
+                title = "Find in Page",
+                subtitle = "Search this page",
+                icon = SolarIconKind.SEARCH,
+                badgeLightBg = Color(0xFFCCFBF1),
+                badgeLightBorder = Color(0xFF99F6E4),
+                badgeLightIcon = Color(0xFF0F766E),
+                badgeDarkTint = Color(0xFF2DD4BF),
+                testTag = "power_tool_find_in_page"
             ),
             PowerToolCardSpec(
                 action = PowerToolAction.TOGGLE_DESKTOP_VIEW,
