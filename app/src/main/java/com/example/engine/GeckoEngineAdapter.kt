@@ -42,6 +42,7 @@ class GeckoEngineAdapter(
     init {
         statusListener = { message -> callbacks.onEngineNotice(message) }
         GeckoAddonManager.setNoticeListener { message -> callbacks.onEngineNotice(message) }
+        GeckoAddonManager.setOpenTabListener { url -> callbacks.onOpenInNewTabRequested(url, false) }
     }
 
     private val tabs = ConcurrentHashMap<String, TabHandle>()
@@ -278,7 +279,7 @@ class GeckoEngineAdapter(
         }
 
         val fromTitle = pageTitle
-            .split('|', '-', '\u2013', '\u2014')
+            .split('|', '-', '–', '—')
             .first()
             .trim()
             .takeIf { it.isNotBlank() && !it.equals("New Tab", ignoreCase = true) }
@@ -286,7 +287,7 @@ class GeckoEngineAdapter(
         val fromToken = decodePackageToken(lastSegment)
 
         val base = (fromTitle ?: fromToken ?: URLUtil.guessFileName(url, null, null).substringBeforeLast('.'))
-            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            .replace(Regex("""[\\/:*?"<>|]"""), "_")
             .replace(Regex("\\s+"), " ")
             .take(80)
             .ifBlank { "download" }
@@ -323,7 +324,6 @@ class GeckoEngineAdapter(
         @Volatile
         private var statusListener: ((String) -> Unit)? = null
 
-
         fun isRuntimeAttached(): Boolean = sRuntime != null
 
         /** GeckoRuntime can only be created once per process. */
@@ -336,4 +336,4 @@ class GeckoEngineAdapter(
             }
         }
     }
-}
+                           }

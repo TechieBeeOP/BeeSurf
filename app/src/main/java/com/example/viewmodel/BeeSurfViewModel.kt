@@ -43,6 +43,7 @@ import com.example.extensions.gecko.AmoAddonCatalogItem
 import com.example.extensions.gecko.AmoStoreClient
 import com.example.extensions.gecko.GeckoAddonItem
 import com.example.extensions.gecko.GeckoAddonManager
+import com.example.extensions.gecko.GeckoAddonPopupState
 import com.example.extensions.gecko.PendingAddonInstallPrompt
 import com.example.ui.theme.AppThemeMode
 import com.example.wallet.ChainFamily
@@ -1281,6 +1282,7 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
     val geckoAddons: StateFlow<List<GeckoAddonItem>> = GeckoAddonManager.installedAddons
     val pendingGeckoInstallPrompt: StateFlow<PendingAddonInstallPrompt?> = GeckoAddonManager.pendingInstallPrompt
     val isGeckoAddonBusy: StateFlow<Boolean> = GeckoAddonManager.isBusy
+    val activeGeckoAddonPopup: StateFlow<GeckoAddonPopupState?> = GeckoAddonManager.activePopup
 
     private val _amoCatalog = MutableStateFlow<List<AmoAddonCatalogItem>>(emptyList())
     val amoCatalog: StateFlow<List<AmoAddonCatalogItem>> = _amoCatalog.asStateFlow()
@@ -1390,6 +1392,20 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
 
     fun openOfficialAmoStore() {
         openUrlOrSearch(AmoStoreClient.OFFICIAL_AMO_ANDROID_STORE_URL, openInNewTab = true)
+    }
+
+    fun openGeckoAddonPopup(addonId: String) {
+        val geckoAdapter = engine as? GeckoEngineAdapter
+        if (geckoAdapter == null) {
+            showMessage("Switch engine to GeckoView (Firefox) in Settings to open add-on popups.")
+            return
+        }
+        geckoAdapter.ensureAddonRuntimeReady()
+        GeckoAddonManager.openExtensionPopup(addonId)
+    }
+
+    fun closeGeckoAddonPopup() {
+        GeckoAddonManager.closeActivePopup()
     }
 
     fun openGeckoAddonPage(url: String) {

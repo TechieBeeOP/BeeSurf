@@ -11,10 +11,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 object GeckoAddonManager {
 
@@ -31,10 +33,16 @@ object GeckoAddonManager {
     private var noticeListener: ((String) -> Unit)? = null
 
     @Volatile
+    private var openTabListener: ((String) -> Unit)? = null
+
+    @Volatile
     private var silentBootstrapIds: MutableSet<String> = mutableSetOf()
 
     @Volatile
     private var pendingPromptResult: GeckoResult<WebExtension.PermissionPromptResponse>? = null
+
+    private val defaultActions = ConcurrentHashMap<String, WebExtension.Action>()
+    private val delegatesAttachedIds = ConcurrentHashMap.newKeySet<String>()
 
     private val _installedAddons = MutableStateFlow<List<GeckoAddonItem>>(emptyList())
     val installedAddons: StateFlow<List<GeckoAddonItem>> = _installedAddons.asStateFlow()
@@ -42,11 +50,18 @@ object GeckoAddonManager {
     private val _pendingInstallPrompt = MutableStateFlow<PendingAddonInstallPrompt?>(null)
     val pendingInstallPrompt: StateFlow<PendingAddonInstallPrompt?> = _pendingInstallPrompt.asStateFlow()
 
+    private val _activePopup = MutableStateFlow<GeckoAddonPopupState?>(null)
+    val activePopup: StateFlow<GeckoAddonPopupState?> = _activePopup.asStateFlow()
+
     private val _isBusy = MutableStateFlow(false)
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
 
     fun setNoticeListener(listener: ((String) -> Unit)?) {
         noticeListener = listener
+    }
+
+    fun setOpenTabListener(listener: ((String) -> Unit)?) {
+        openTabListener = listener
     }
 
     private fun emitNotice(message: String) {
@@ -125,15 +140,22 @@ object GeckoAddonManager {
             controller.setAddonManagerDelegate(object : WebExtensionController.AddonManagerDelegate {
                 override fun onInstalled(extension: WebExtension) {
                     Log.i(TAG, "Add-on installed: ${extension.id}")
+                    attachExtensionDelegates(extension)
                     refreshInstalledAddons()
                 }
 
                 override fun onUninstalled(extension: WebExtension) {
                     Log.i(TAG, "Add-on uninstalled: ${extension.id}")
+                    defaultActions.remove(extension.id)
+                    delegatesAttachedIds.remove(extension.id)
+                    if (_activePopup.value?.addonId == extension.id) {
+                        closeActivePopup()
+                    }
                     refreshInstalledAddons()
                 }
 
                 override fun onEnabled(extension: WebExtension) {
+                    attachExtensionDelegates(extension)
                     refreshInstalledAddons()
                 }
 
@@ -142,6 +164,7 @@ object GeckoAddonManager {
                 }
 
                 override fun onReady(extension: WebExtension) {
+                    attachExtensionDelegates(extension)
                     refreshInstalledAddons()
                 }
             })
@@ -154,6 +177,174 @@ object GeckoAddonManager {
         }
     }
 
+    /**
+     * Registers [WebExtension.ActionDelegate] and [WebExtension.TabDelegate] on an extension so
+     * tapping it opens its real popup window (e.g. MetaMask wallet popup, uBlock Origin dashboard)
+     * and `tabs.create(...)` calls open cleanly inside BeeSurf.
+     */
+    private fun attachExtensionDelegates(extension: WebExtension) {
+        if (extension.isBuiltIn) return
+        if (!delegatesAttachedIds.add(extension.id)) return
+
+        runOnMain {
+            extension.setActionDelegate(object : WebExtension.ActionDelegate {
+                override fun onBrowserAction(
+                    ext: WebExtension,
+                    session: GeckoSession?,
+                    action: WebExtension.Action
+                ) {
+                    if (session == null) {
+                        defaultActions[ext.id] = action
+                        updateHasActionFlag(ext.id, true)
+                    } else {
+                        val merged = defaultActions[ext.id]?.let { action.withDefault(it) } ?: action
+                        defaultActions[ext.id] = merged
+                        updateHasActionFlag(ext.id, true)
+                    }
+                }
+
+                override fun onPageAction(
+                    ext: WebExtension,
+                    session: GeckoSession?,
+                    action: WebExtension.Action
+                ) {
+                    if (!defaultActions.containsKey(ext.id)) {
+                        defaultActions[ext.id] = action
+                        updateHasActionFlag(ext.id, true)
+                    }
+                }
+
+                override fun onOpenPopup(
+                    ext: WebExtension,
+                    action: WebExtension.Action
+                ): GeckoResult<GeckoSession> {
+                    return openPopupSession(ext)
+                }
+
+                override fun onTogglePopup(
+                    ext: WebExtension,
+                    action: WebExtension.Action
+                ): GeckoResult<GeckoSession> {
+                    val current = _activePopup.value
+                    if (current != null && current.addonId == ext.id) {
+                        closeActivePopup()
+                        return GeckoResult.fromValue(null)
+                    }
+                    return openPopupSession(ext)
+                }
+            })
+
+            extension.setTabDelegate(object : WebExtension.TabDelegate {
+                override fun onNewTab(
+                    source: WebExtension,
+                    createDetails: WebExtension.CreateTabDetails
+                ): GeckoResult<GeckoSession>? {
+                    val uri = createDetails.uri
+                    if (!uri.isNullOrBlank()) {
+                        closeActivePopup()
+                        openTabListener?.invoke(uri)
+                    }
+                    return null
+                }
+
+                override fun onOpenOptionsPage(source: WebExtension) {
+                    val optionsUrl = source.metaData.optionsPageUrl
+                    if (!optionsUrl.isNullOrBlank()) {
+                        closeActivePopup()
+                        openTabListener?.invoke(optionsUrl)
+                    }
+                }
+            })
+        }
+    }
+
+    private fun openPopupSession(extension: WebExtension): GeckoResult<GeckoSession> {
+        val runtime = attachedRuntime ?: return GeckoResult.fromValue(null)
+        closeActivePopup()
+
+        val name = extension.metaData.name?.takeIf { it.isNotBlank() } ?: extension.id
+        val session = GeckoSession()
+        session.setContentDelegate(object : GeckoSession.ContentDelegate {
+            override fun onCloseRequest(s: GeckoSession) {
+                if (_activePopup.value?.session === s) {
+                    closeActivePopup()
+                }
+            }
+        })
+        session.setNavigationDelegate(object : GeckoSession.NavigationDelegate {
+            override fun onLocationChange(
+                s: GeckoSession,
+                url: String?,
+                perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>,
+                hasUserGesture: Boolean
+            ) {
+                val cur = _activePopup.value
+                if (cur != null && cur.session === s && !url.isNullOrBlank()) {
+                    _activePopup.value = cur.copy(popupUrl = url)
+                }
+            }
+        })
+        session.open(runtime)
+        _activePopup.value = GeckoAddonPopupState(
+            addonId = extension.id,
+            name = name,
+            session = session
+        )
+        return GeckoResult.fromValue(session)
+    }
+
+    /**
+     * Triggers an installed Firefox extension's popup window (e.g. MetaMask, uBlock Origin).
+     * Falls back to opening its options page or notifying if the extension has no popup UI.
+     */
+    fun openExtensionPopup(addonId: String) {
+        val item = _installedAddons.value.firstOrNull { it.id == addonId }
+        if (item == null) {
+            emitNotice("Extension not found")
+            return
+        }
+        if (!item.isEnabled) {
+            emitNotice("Enable ${item.name} first to open its popup")
+            return
+        }
+        val runtime = attachedRuntime
+        if (runtime == null) {
+            emitNotice("Switch engine to GeckoView (Firefox) first")
+            return
+        }
+
+        item.extensionRef?.let { attachExtensionDelegates(it) }
+
+        val action = defaultActions[addonId]
+        runOnMain {
+            if (action != null) {
+                action.click()
+            } else {
+                // Fallback: open options page if available, otherwise open popup session directly
+                val fallbackUrl = item.optionsPageUrl ?: item.amoListingUrl
+                if (!fallbackUrl.isNullOrBlank()) {
+                    openTabListener?.invoke(fallbackUrl)
+                } else {
+                    emitNotice("${item.name} has no popup window ready yet")
+                }
+            }
+        }
+    }
+
+    fun closeActivePopup() {
+        val current = _activePopup.value ?: return
+        _activePopup.value = null
+        runOnMain {
+            runCatching { current.session.close() }
+        }
+    }
+
+    private fun updateHasActionFlag(addonId: String, hasAction: Boolean) {
+        _installedAddons.value = _installedAddons.value.map { item ->
+            if (item.id == addonId && item.hasAction != hasAction) item.copy(hasAction = hasAction) else item
+        }
+    }
+
     private fun installDefaultUblockOrigin() {
         val controller = attachedRuntime?.webExtensionController ?: return
         silentBootstrapIds.add(UBO_ID)
@@ -161,6 +352,7 @@ object GeckoAddonManager {
             { extension ->
                 silentBootstrapIds.remove(UBO_ID)
                 if (extension != null) {
+                    attachExtensionDelegates(extension)
                     controller.setAllowedInPrivateBrowsing(extension, true).accept(
                         {
                             emitNotice("uBlock Origin is active")
@@ -188,8 +380,9 @@ object GeckoAddonManager {
         runOnMain {
             controller.list().accept(
                 { extensions ->
-                    val mapped = extensions.orEmpty()
-                        .filter { !it.isBuiltIn }
+                    val list = extensions.orEmpty().filter { !it.isBuiltIn }
+                    list.forEach { attachExtensionDelegates(it) }
+                    val mapped = list
                         .map { ext -> ext.toModel() }
                         .sortedBy { it.name.lowercase() }
                     _installedAddons.value = mapped
@@ -228,6 +421,7 @@ object GeckoAddonManager {
             controller.install(cleanUrl, installationMethod).accept(
                 { extension ->
                     _isBusy.value = false
+                    extension?.let { attachExtensionDelegates(it) }
                     val name = extension?.metaData?.name?.takeIf { it.isNotBlank() } ?: extension?.id ?: "Add-on"
                     emitNotice("Installed $name")
                     refreshInstalledAddons()
@@ -343,6 +537,8 @@ object GeckoAddonManager {
             controller.uninstall(ext).accept(
                 {
                     _isBusy.value = false
+                    defaultActions.remove(addonId)
+                    delegatesAttachedIds.remove(addonId)
                     emitNotice("Removed ${target.name}")
                     refreshInstalledAddons()
                 },
@@ -411,6 +607,7 @@ object GeckoAddonManager {
             averageRating = meta.averageRating,
             reviewCount = meta.reviewCount,
             isBuiltIn = this.isBuiltIn,
+            hasAction = defaultActions.containsKey(this.id),
             updateDate = meta.updateDate?.take(10),
             extensionRef = this
         )

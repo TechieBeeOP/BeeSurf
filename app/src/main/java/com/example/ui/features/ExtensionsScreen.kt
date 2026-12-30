@@ -2,6 +2,7 @@ package com.example.ui.features
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -94,6 +95,7 @@ fun ExtensionsScreen(
     onToggleGeckoAddonEnabled: (String, Boolean) -> Unit,
     onToggleGeckoAddonPrivate: (String, Boolean) -> Unit,
     onUninstallGeckoAddon: (String) -> Unit,
+    onOpenGeckoAddonPopup: (String) -> Unit,
     onOpenGeckoAddonPage: (String) -> Unit,
     onOpenOfficialAmoStore: () -> Unit,
     onAmoSearchQueryChange: (String) -> Unit,
@@ -307,6 +309,7 @@ fun ExtensionsScreen(
                                 onToggleEnabled = { onToggleGeckoAddonEnabled(addon.id, it) },
                                 onTogglePrivate = { onToggleGeckoAddonPrivate(addon.id, it) },
                                 onOpenOptions = addon.optionsPageUrl?.let { url -> { onOpenGeckoAddonPage(url) } },
+                                onOpenPopup = { onOpenGeckoAddonPopup(addon.id) },
                                 onOpenAmoPage = addon.amoListingUrl?.let { url -> { onOpenGeckoAddonPage(url) } },
                                 onUninstall = { onUninstallGeckoAddon(addon.id) }
                             )
@@ -619,12 +622,17 @@ private fun GeckoAddonCard(
     addon: GeckoAddonItem,
     onToggleEnabled: (Boolean) -> Unit,
     onTogglePrivate: (Boolean) -> Unit,
+    onOpenPopup: () -> Unit,
     onOpenOptions: (() -> Unit)?,
     onOpenAmoPage: (() -> Unit)?,
     onUninstall: () -> Unit
 ) {
+    val glassStyle = LocalGlassStyle.current
     LiquidGlassSurface(
-        modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
+        modifier = Modifier
+            .widthIn(max = 600.dp)
+            .fillMaxWidth()
+            .clickable(enabled = addon.isEnabled, onClick = onOpenPopup),
         shape = RoundedCornerShape(20.dp),
         tone = GlassTone.OBSIDIAN_PANEL
     ) {
@@ -694,7 +702,17 @@ private fun GeckoAddonCard(
                 )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = onOpenPopup,
+                    enabled = addon.isEnabled,
+                    colors = ButtonDefaults.buttonColors(containerColor = glassStyle.accentColor)
+                ) {
+                    Text("Open Popup")
+                }
                 if (onOpenOptions != null) {
                     OutlinedButton(onClick = onOpenOptions) {
                         Text("Settings")

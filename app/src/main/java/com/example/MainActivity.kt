@@ -58,6 +58,7 @@ import com.example.ui.features.DAppConsentDialog
 import com.example.ui.features.DownloadsScreen
 import com.example.ui.features.ExtensionsScreen
 import com.example.ui.features.GeckoAddonInstallDialog
+import com.example.ui.features.GeckoAddonPopupDialog
 import com.example.ui.features.GeminiAssistantSheet
 import com.example.ui.features.HistoryScreen
 import com.example.ui.features.ProfileAndBackupSheet
@@ -146,6 +147,7 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
     val extensions by viewModel.extensions.collectAsStateWithLifecycle()
     val geckoAddons by viewModel.geckoAddons.collectAsStateWithLifecycle()
     val pendingGeckoInstallPrompt by viewModel.pendingGeckoInstallPrompt.collectAsStateWithLifecycle()
+    val activeGeckoAddonPopup by viewModel.activeGeckoAddonPopup.collectAsStateWithLifecycle()
     val isGeckoAddonBusy by viewModel.isGeckoAddonBusy.collectAsStateWithLifecycle()
     val amoCatalog by viewModel.amoCatalog.collectAsStateWithLifecycle()
     val isAmoLoading by viewModel.isAmoLoading.collectAsStateWithLifecycle()
@@ -533,6 +535,7 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                         onToggleGeckoAddonEnabled = viewModel::setGeckoAddonEnabled,
                         onToggleGeckoAddonPrivate = viewModel::setGeckoAddonPrivateBrowsing,
                         onUninstallGeckoAddon = viewModel::uninstallGeckoAddon,
+                        onOpenGeckoAddonPopup = viewModel::openGeckoAddonPopup,
                         onOpenGeckoAddonPage = viewModel::openGeckoAddonPage,
                         onOpenOfficialAmoStore = viewModel::openOfficialAmoStore,
                         onAmoSearchQueryChange = viewModel::updateAmoSearchQuery,
@@ -818,6 +821,19 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                 onFind = { query, forward -> viewModel.findInActiveTab(query, forward) },
                 onClose = viewModel::closeFindInPage
             )
+
+            activeGeckoAddonPopup?.let { addonPopup ->
+                GeckoAddonPopupDialog(
+                    popup = addonPopup,
+                    onOpenInTab = { url ->
+                        viewModel.closeGeckoAddonPopup()
+                        viewModel.openGeckoAddonPage(url)
+                    },
+                    onDismiss = {
+                        viewModel.closeGeckoAddonPopup()
+                    }
+                )
+            }
 
             pendingGeckoInstallPrompt?.let { addonPrompt ->
                 GeckoAddonInstallDialog(

@@ -1,5 +1,6 @@
 package com.example.extensions.gecko
 
+import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.WebExtension
 
 /**
@@ -22,6 +23,7 @@ data class GeckoAddonItem(
     val averageRating: Double = 0.0,
     val reviewCount: Int = 0,
     val isBuiltIn: Boolean = false,
+    val hasAction: Boolean = false,
     val updateDate: String? = null,
     val extensionRef: WebExtension? = null
 )
@@ -60,4 +62,15 @@ data class PendingAddonInstallPrompt(
     val origins: List<String>,
     val dataCollectionPermissions: List<String>,
     val defaultAllowPrivateBrowsing: Boolean = false
+)
+
+/**
+ * Active WebExtension popup window (e.g. MetaMask wallet popup or uBlock Origin dashboard)
+ * backed by a live GeckoSession created by [WebExtension.ActionDelegate.onOpenPopup].
+ */
+data class GeckoAddonPopupState(
+    val addonId: String,
+    val name: String,
+    val session: GeckoSession,
+    val popupUrl: String? = null
 )
