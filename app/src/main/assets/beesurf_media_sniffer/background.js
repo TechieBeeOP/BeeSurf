@@ -1,8 +1,8 @@
 (function () {
   const NATIVE_APP = "beesurf_media";
   const seenUrls = new Set();
-  const MEDIA_EXT_RE = /\.(mp4|m3u8|webm|mkv|mov|m4v)(\?|$|#)/i;
-  const MEDIA_TYPE_RE = /(video\/|application\/vnd\.apple\.mpegurl|application\/x-mpegurl)/i;
+  const MEDIA_EXT_RE = /\.(mp4|m3u8|webm|mkv|mov|m4v|mp3|m4a)(\?|$|#)/i;
+  const MEDIA_TYPE_RE = /(video\/|audio\/|application\/vnd\.apple\.mpegurl|application\/x-mpegurl)/i;
 
   let nativePort = null;
 
@@ -46,6 +46,7 @@
       url: url,
       title: String(payload.title || ""),
       referer: String(payload.referer || ""),
+      quality: String(payload.quality || ""),
       userAgent: navigator.userAgent || "",
       duration: Number(payload.duration || 0) || 0,
       isDrm: Boolean(payload.isDrm)
@@ -67,7 +68,6 @@
       }
 
       if (MEDIA_EXT_RE.test(url) || MEDIA_TYPE_RE.test(contentType)) {
-        // Ignore tiny tracking segments (.ts / .m4s chunks are handled by HLS master playlists)
         if (/\.ts(\?|$|#)/i.test(url) || /\.m4s(\?|$|#)/i.test(url)) return;
         reportCandidate({
           url: url,
@@ -85,6 +85,7 @@
       url: message.url,
       title: message.title || (sender && sender.tab && sender.tab.title) || "",
       referer: message.referer || (sender && sender.url) || "",
+      quality: message.quality || "",
       duration: message.duration || 0,
       isDrm: message.isDrm || false,
       force: message.force || false

@@ -285,8 +285,32 @@ class GeckoEngineAdapter(
             // Responses Gecko cannot display (files, archives, video downloads) arrive here
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
                 val url = response.uri
-                val fileName = buildDownloadName(url, _tabStates.value[tabId]?.title.orEmpty())
-                callbacks.onDownloadRequested(url, fileName, mimeForName(fileName))
+                val contentType = response.headers.entries
+                    .firstOrNull { it.key.equals("content-type", ignoreCase = true) }
+                    ?.value
+                    ?.substringBefore(';')
+                    ?.trim()
+                    .orEmpty()
+                val contentDisposition = response.headers.entries
+                    .firstOrNull { it.key.equals("content-disposition", ignoreCase = true) }
+                    ?.value
+                    .orEmpty()
+                val isXpiAddon = contentType.contains("application/x-xpinstall", ignoreCase = true) ||
+                    Regex("""\.xpi(\?|$|#)|addons\.mozilla\.org/firefox/downloads/""", RegexOption.IGNORE_CASE)
+                        .containsMatchIn(url)
+                if (isXpiAddon) {
+                    GeckoAddonManager.installFromXpiUrl(url)
+                    return
+                }
+                val fileName = buildDownloadName(
+                    url = url,
+                    pageTitle = _tabStates.value[tabId]?.title.orEmpty(),
+                    contentDisposition = contentDisposition,
+                    mimeType = contentType
+                )
+                val resolvedMime = contentType.takeIf { it.isNotBlank() && !it.equals("application/octet-stream", ignoreCase = true) }
+                    ?: mimeForName(fileName)
+                callbacks.onDownloadRequested(url, fileName, resolvedMime)
             }
         })
     }
@@ -304,15 +328,36 @@ class GeckoEngineAdapter(
      * or Base64 token in the URL path, so the raw segment is not usable as a name.
      * Order: page title -> Base64-decoded package name -> URL file name. Extension comes from the URL.
      */
-    private fun buildDownloadName(url: String, pageTitle: String): String {
-        val lastSegment = Uri.parse(url).lastPathSegment.orEmpty()
-        val ext = when {
-            url.contains("/XAPK/", ignoreCase = true) -> "xapk"
-            lastSegment.substringAfterLast('.', "").isNotBlank() ->
-                lastSegment.substringAfterLast('.').lowercase()
-            url.contains("apk", ignoreCase = true) -> "apk"
-            else -> "bin"
+    private fun buildDownloadName(
+        url: String,
+        pageTitle: String,
+        contentDisposition: String = "",
+        mimeType: String = ""
+    ): String {
+        // 1. Prefer exact filename from HTTP Content-Disposition header (works on every site)
+        val fromHeader = parseContentDispositionFilename(contentDisposition)
+
+        // 2. Otherwise use the decoded URL file segment when it looks like a real file name
+        val rawSegment = Uri.parse(url).lastPathSegment.orEmpty()
+        val decodedSegment = Uri.decode(rawSegment).trim()
+        val fromToken = decodePackageToken(rawSegment)
+        val genericNames = setOf("download", "file", "get", "index", "watch", "stream", "play", "view", "attachment", "bin")
+        val decodedBase = decodedSegment.substringBeforeLast('.').trim()
+        val fromUrlSegment = decodedSegment.takeIf { seg ->
+            fromToken == null &&
+                seg.isNotBlank() &&
+                seg.contains('.') &&
+                decodedBase.isNotBlank() &&
+                decodedBase.lowercase() !in genericNames &&
+                !seg.equals("downloadfile.bin", ignoreCase = true)
         }
+
+        // 3. Fall back to Android's URLUtil.guessFileName, then Base64 token, then page title
+        val guessed = URLUtil.guessFileName(
+            url,
+            contentDisposition.ifBlank { null },
+            mimeType.ifBlank { null }
+        ).takeIf { it.isNotBlank() && !it.equals("downloadfile.bin", ignoreCase = true) }
 
         val fromTitle = pageTitle
             .split('|', '-', '–', '—')
@@ -320,15 +365,49 @@ class GeckoEngineAdapter(
             .trim()
             .takeIf { it.isNotBlank() && !it.equals("New Tab", ignoreCase = true) }
 
-        val fromToken = decodePackageToken(lastSegment)
-
-        val base = (fromTitle ?: fromToken ?: URLUtil.guessFileName(url, null, null).substringBeforeLast('.'))
+        val chosen = fromHeader ?: fromUrlSegment ?: fromToken ?: guessed ?: fromTitle ?: "download"
+        val cleanChosen = chosen
             .replace(Regex("""[\\/:*?"<>|]"""), "_")
             .replace(Regex("\\s+"), " ")
-            .take(80)
+            .trim()
+
+        val chosenExt = cleanChosen.substringAfterLast('.', "").lowercase()
+            .takeIf { cleanChosen.contains('.') && it.length in 1..6 && it.all { ch -> ch.isLetterOrDigit() } }
+        val urlExt = decodedSegment.substringAfterLast('.', "").lowercase()
+            .takeIf { decodedSegment.contains('.') && it.length in 1..6 && it.all { ch -> ch.isLetterOrDigit() } }
+        val ext = when {
+            chosenExt != null -> chosenExt
+            url.contains("/XAPK/", ignoreCase = true) -> "xapk"
+            urlExt != null -> urlExt
+            url.contains("apk", ignoreCase = true) -> "apk"
+            else -> "bin"
+        }
+
+        val base = (if (chosenExt != null) cleanChosen.substringBeforeLast('.') else cleanChosen)
+            .trim()
+            .take(150)
             .ifBlank { "download" }
 
         return "$base.$ext"
+    }
+
+    private fun parseContentDispositionFilename(header: String): String? {
+        if (header.isBlank()) return null
+        // RFC 5987 UTF-8 filename* (e.g., filename*=UTF-8''My%20File.mkv)
+        Regex("""filename\*\s*=\s*(?:UTF-8''|utf-8'')([^;\r\n]+)""", RegexOption.IGNORE_CASE)
+            .find(header)?.groupValues?.getOrNull(1)?.let { encoded ->
+                val decoded = Uri.decode(encoded.trim().trim('"', '\''))
+                if (decoded.isNotBlank()) return decoded
+            }
+        // Standard filename="..." or filename=...
+        Regex("""filename\s*=\s*(?:"([^"]+)"|([^;\r\n]+))""", RegexOption.IGNORE_CASE)
+            .find(header)?.let { match ->
+                val value = match.groupValues.getOrNull(1)?.takeIf { it.isNotBlank() }
+                    ?: match.groupValues.getOrNull(2).orEmpty()
+                val decoded = Uri.decode(value.trim().trim('"', '\''))
+                if (decoded.isNotBlank()) return decoded
+            }
+        return null
     }
 
     /** Returns the decoded text if the token is Base64 of a Java-style package name, else null. */
@@ -368,6 +447,7 @@ class GeckoEngineAdapter(
         val host = UrlResolver.extractDisplayHost(referer.ifBlank { url })
         val userAgent = json.optString("userAgent")
         val duration = json.optDouble("duration", 0.0).takeIf { it.isFinite() && it > 0.0 } ?: 0.0
+        val quality = json.optString("quality", "")
         val isDrm = json.optBoolean("isDrm", false)
 
         val headers = MediaRequestHeaders(
@@ -382,6 +462,7 @@ class GeckoEngineAdapter(
                 pageTitle = pageTitle,
                 sourcePageHost = host,
                 headers = headers,
+                hintQuality = quality,
                 hintDurationSec = duration,
                 isDrm = isDrm
             )

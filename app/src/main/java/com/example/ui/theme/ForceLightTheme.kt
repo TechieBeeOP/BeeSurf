@@ -1,5 +1,7 @@
 package com.example.ui.theme
 
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -30,8 +32,14 @@ fun ForceLightTheme(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalGlassStyle provides glass.copy(isDark = false)) {
         MaterialTheme(
             colorScheme = lightScheme,
-            typography = MaterialTheme.typography,
-            content = content
-        )
+            typography = MaterialTheme.typography
+        ) {
+            CompositionLocalProvider(
+                LocalContentColor provides lightScheme.onBackground,
+                LocalTextStyle provides LocalTextStyle.current.copy(color = lightScheme.onBackground)
+            ) {
+                content()
+            }
+        }
     }
 }
