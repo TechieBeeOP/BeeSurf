@@ -50,6 +50,7 @@ import com.example.data.prefs.WallpaperOption
 import com.example.engine.FileUploadBridge
 import com.example.engine.UrlResolver
 import com.example.ui.browser.BrowserScreen
+import com.example.ui.browser.FindInPageBar
 import com.example.ui.features.AdBlockerScreen
 import com.example.ui.features.BookmarksScreen
 import com.example.ui.features.DAppConsentDialog
@@ -666,7 +667,10 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                                 PowerToolAction.DOWNLOADS -> viewModel.navigateTo(AppScreen.DOWNLOADS)
                                 PowerToolAction.EXTENSIONS -> viewModel.navigateTo(AppScreen.EXTENSIONS)
                                 PowerToolAction.TOGGLE_AD_BLOCKER -> viewModel.toggleAdBlockerLive()
-                                PowerToolAction.CAST_TV -> viewModel.navigateTo(AppScreen.VIDEO_GRABBER)
+                                PowerToolAction.FIND_IN_PAGE -> {
+                                    viewModel.dismissAppsDrawer()
+                                    viewModel.openFindInPage()
+                                }
                                 PowerToolAction.TOGGLE_DESKTOP_VIEW -> viewModel.toggleDesktopModeLive()
                                 PowerToolAction.TOGGLE_AUTO_THEME -> viewModel.toggleDayNightMode()
                                 PowerToolAction.SETTINGS -> viewModel.navigateTo(AppScreen.SETTINGS)
@@ -767,6 +771,12 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                 onClearChat = viewModel::clearAiChat,
                 onCopiedNotice = viewModel::showMessage,
                 onDismiss = viewModel::dismissAiAssistant
+            )
+
+            FindInPageBar(
+                visible = uiState.isFindInPageOpen,
+                onFind = { query, forward -> viewModel.findInActiveTab(query, forward) },
+                onClose = viewModel::closeFindInPage
             )
 
             // 1DM-style Floating Liquid Glass "File(s) detected!" Video Grabber Popup
