@@ -239,7 +239,7 @@ object GeckoAddonManager {
                     source: WebExtension,
                     createDetails: WebExtension.CreateTabDetails
                 ): GeckoResult<GeckoSession>? {
-                    val uri = createDetails.uri
+                    val uri = createDetails.url
                     if (!uri.isNullOrBlank()) {
                         closeActivePopup()
                         openTabListener?.invoke(uri)

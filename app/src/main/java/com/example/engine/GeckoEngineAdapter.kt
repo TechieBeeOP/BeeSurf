@@ -7,6 +7,12 @@ import android.net.Uri
 import android.webkit.URLUtil
 import android.widget.FrameLayout
 import com.example.extensions.gecko.GeckoAddonManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import org.mozilla.geckoview.WebExtension
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,10 +49,16 @@ class GeckoEngineAdapter(
         statusListener = { message -> callbacks.onEngineNotice(message) }
         GeckoAddonManager.setNoticeListener { message -> callbacks.onEngineNotice(message) }
         GeckoAddonManager.setOpenTabListener { url -> callbacks.onOpenInNewTabRequested(url, false) }
+        mediaCandidateListener = { json -> handleDetectedMediaJson(json) }
     }
 
     private val tabs = ConcurrentHashMap<String, TabHandle>()
     private val insets = ConcurrentHashMap<String, Pair<Int, Int>>()
+    private val inspectedMediaByTab = ConcurrentHashMap<String, MutableSet<String>>()
+    private val emittedMediaByTab = ConcurrentHashMap<String, MutableSet<String>>()
+    private val mediaScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile
+    private var lastActiveTabId: String = ""
     private var policy: EngineRuntimePolicy = EngineRuntimePolicy()
     private val density: Float = context.resources.displayMetrics.density
 
@@ -118,6 +130,7 @@ class GeckoEngineAdapter(
         view.setSession(session)
 
         tabs[tabId] = TabHandle(session, view, container, isPrivate)
+        lastActiveTabId = tabId
         applyDesktopMode(tabId, reloadAfter = false)
         applyInsets(tabId)
         updateState(tabId) { it.copy(tabId = tabId, url = initialUrl.orEmpty()) }
@@ -147,6 +160,7 @@ class GeckoEngineAdapter(
     }
 
     override fun loadUrl(tabId: String, url: String) {
+        lastActiveTabId = tabId
         tabs[tabId]?.session?.loadUri(url)
     }
 
@@ -173,8 +187,21 @@ class GeckoEngineAdapter(
     // ---- Later steps (not implemented yet) ----
     override fun findInPage(tabId: String, query: String, forward: Boolean) = Unit
     override fun clearFindInPage(tabId: String) = Unit
-    override fun scanActivePageMedia(tabId: String) = Unit
-    override fun clearMediaForTab(tabId: String) = Unit
+    override fun scanActivePageMedia(tabId: String) {
+        lastActiveTabId = tabId
+        // Allow re-emitting URLs on manual scan
+        inspectedMediaByTab[tabId]?.clear()
+        emittedMediaByTab[tabId]?.clear()
+        runCatching {
+            mediaPort?.postMessage(JSONObject().put("type", "scan"))
+        }
+    }
+
+    override fun clearMediaForTab(tabId: String) {
+        inspectedMediaByTab.remove(tabId)
+        emittedMediaByTab.remove(tabId)
+        callbacks.onMediaClearedForTab(tabId)
+    }
     override fun closePopupWebView() {
         _activePopupWebView.value = null
     }
@@ -185,6 +212,8 @@ class GeckoEngineAdapter(
     override fun destroyTab(tabId: String) {
         val handle = tabs.remove(tabId) ?: return
         insets.remove(tabId)
+        inspectedMediaByTab.remove(tabId)
+        emittedMediaByTab.remove(tabId)
         handle.view.releaseSession()
         handle.session.close()
         _tabStates.update { it - tabId }
@@ -206,6 +235,12 @@ class GeckoEngineAdapter(
     private fun attachDelegates(session: GeckoSession, tabId: String, isPrivate: Boolean) {
         session.setProgressDelegate(object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
+                lastActiveTabId = tabId
+                if (url.startsWith("http")) {
+                    inspectedMediaByTab.remove(tabId)
+                    emittedMediaByTab.remove(tabId)
+                    callbacks.onMediaClearedForTab(tabId)
+                }
                 updateState(tabId) { it.copy(url = url, isLoading = true, progress = 0) }
             }
 
@@ -314,6 +349,50 @@ class GeckoEngineAdapter(
         else -> "application/octet-stream"
     }
 
+    private fun handleDetectedMediaJson(json: JSONObject) {
+        if (!policy.autoDetectMedia) return
+        val url = json.optString("url").trim()
+        if (url.isBlank()) return
+        if (MediaStreamInspector.classifyUrl(url) == MediaStreamInspector.CandidateKind.IGNORE) return
+
+        val tabId = lastActiveTabId.ifBlank { tabs.keys.firstOrNull().orEmpty() }
+        if (tabId.isBlank()) return
+
+        val seen = inspectedMediaByTab.computeIfAbsent(tabId) { ConcurrentHashMap.newKeySet() }
+        if (!seen.add(url)) return
+
+        val tabState = _tabStates.value[tabId]
+        val referer = json.optString("referer").ifBlank { tabState?.url.orEmpty() }
+        val pageTitle = json.optString("title").ifBlank { tabState?.title.orEmpty() }.ifBlank { "Video" }
+        val host = UrlResolver.extractDisplayHost(referer.ifBlank { url })
+        val userAgent = json.optString("userAgent")
+        val duration = json.optDouble("duration", 0.0).takeIf { it.isFinite() && it > 0.0 } ?: 0.0
+        val isDrm = json.optBoolean("isDrm", false)
+
+        val headers = MediaRequestHeaders(
+            referer = referer,
+            userAgent = userAgent,
+            cookie = ""
+        )
+
+        mediaScope.launch {
+            val resources = MediaStreamInspector.inspectCandidate(
+                url = url,
+                pageTitle = pageTitle,
+                sourcePageHost = host,
+                headers = headers,
+                hintDurationSec = duration,
+                isDrm = isDrm
+            )
+            val emitted = emittedMediaByTab.computeIfAbsent(tabId) { ConcurrentHashMap.newKeySet() }
+            resources.forEach { res ->
+                if (emitted.add(res.url)) {
+                    callbacks.onMediaDetected(tabId, res)
+                }
+            }
+        }
+    }
+
     companion object {
         private const val GECKO_VERSION_SUMMARY = "162.0"
 
@@ -324,7 +403,43 @@ class GeckoEngineAdapter(
         @Volatile
         private var statusListener: ((String) -> Unit)? = null
 
+        private const val MEDIA_SNIFFER_URI = "resource://android/assets/beesurf_media_sniffer/"
+        private const val MEDIA_NATIVE_APP = "beesurf_media"
+
+        @Volatile
+        private var mediaCandidateListener: ((JSONObject) -> Unit)? = null
+
+        @Volatile
+        private var mediaPort: WebExtension.Port? = null
+
         fun isRuntimeAttached(): Boolean = sRuntime != null
+
+        private fun installBuiltInMediaSniffer(runtime: GeckoRuntime) {
+            runtime.webExtensionController.installBuiltIn(MEDIA_SNIFFER_URI).accept(
+                { extension ->
+                    extension?.setMessageDelegate(object : WebExtension.MessageDelegate {
+                        override fun onConnect(port: WebExtension.Port) {
+                            mediaPort = port
+                        }
+
+                        override fun onMessage(
+                            nativeApp: String,
+                            message: Any,
+                            sender: WebExtension.MessageSender
+                        ): GeckoResult<Any>? {
+                            val json = message as? JSONObject ?: return null
+                            if (json.optString("type") == "media") {
+                                mediaCandidateListener?.invoke(json)
+                            }
+                            return null
+                        }
+                    }, MEDIA_NATIVE_APP)
+                },
+                { error ->
+                    android.util.Log.w("GeckoEngine", "Built-in media sniffer install failed", error)
+                }
+            )
+        }
 
         /** GeckoRuntime can only be created once per process. */
         private fun runtime(context: Context): GeckoRuntime {
@@ -332,6 +447,7 @@ class GeckoEngineAdapter(
                 sRuntime ?: GeckoRuntime.create(context.applicationContext).also {
                     sRuntime = it
                     GeckoAddonManager.attachRuntime(it, ensureDefaultUblock = true)
+                    installBuiltInMediaSniffer(it)
                 }
             }
         }
