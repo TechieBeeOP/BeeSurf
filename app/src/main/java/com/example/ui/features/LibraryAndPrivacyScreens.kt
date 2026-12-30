@@ -130,8 +130,8 @@ fun BookmarksScreen(
                     }
                     GlassSquircleIconTile(
                         icon = SolarIconKind.BOOKMARKS,
-                        tintColor = BadgeCoralBg,
-                        lightModeIconColor = BadgeCoralFg,
+                        tintColor = Color(0xFFFB7185),
+                        lightModeIconColor = Color(0xFFBE123C),
                         contentDescription = null,
                         size = 40.dp,
                         iconSize = 20.dp,
@@ -190,7 +190,13 @@ fun BookmarksScreen(
                     ) {
                         Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(bm.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    text = bm.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                                 Text(
                                     text = "${bm.folder} • ${bm.url}",
                                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
@@ -200,7 +206,7 @@ fun BookmarksScreen(
                                 )
                             }
                             IconButton(onClick = { onDeleteBookmark(bm.id) }) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "Delete bookmark", modifier = Modifier.size(19.dp))
+                                Icon(Icons.Rounded.Delete, contentDescription = "Delete bookmark", modifier = Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -342,7 +348,7 @@ fun HistoryScreen(
                                 )
                             }
                             IconButton(onClick = { onDeleteItem(entry.id) }) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "Delete history item", modifier = Modifier.size(19.dp))
+                                Icon(Icons.Rounded.Delete, contentDescription = "Delete history item", modifier = Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -489,7 +495,7 @@ fun AdBlockerScreen(
                         }
                         Switch(checked = rule.isEnabled, onCheckedChange = { onToggleRule(rule.id, it) })
                         IconButton(onClick = { onDeleteRule(rule.id) }) {
-                            Icon(Icons.Rounded.Delete, contentDescription = "Delete rule", modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Delete, contentDescription = "Delete rule", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
