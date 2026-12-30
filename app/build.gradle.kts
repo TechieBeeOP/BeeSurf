@@ -15,7 +15,7 @@ android {
 
   defaultConfig {
     applicationId = "com.aistudio.beesurf.fhuxwg"
-    minSdk = 24
+    minSdk = 26
     targetSdk = 36
     versionCode = 23
     versionName = "1.1.18"
