@@ -28,7 +28,9 @@ import com.example.engine.BrowserEngineProvider
 import com.example.engine.DAppBridgeRequest
 import com.example.engine.DetectedMediaResource
 import com.example.engine.EngineCapabilities
+import com.example.engine.BrowserEngineSelector
 import com.example.engine.EngineRuntimePolicy
+import com.example.engine.GeckoEngineAdapter
 import com.example.engine.ExternalAppLinkHelper
 import com.example.engine.PendingExternalAppPrompt
 import com.example.engine.PopupWebViewState
@@ -307,11 +309,26 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    val engine: BrowserEngineProvider = AndroidWebViewEngineAdapter(
-        context = app.applicationContext,
-        adFilterEngine = adFilterEngine,
-        callbacks = engineCallbacks
-    )
+    /** Engine chosen in Settings; applied on next app start. */
+    val activeEngineId: String = BrowserEngineSelector.read(app.applicationContext)
+
+    val engine: BrowserEngineProvider = if (activeEngineId == BrowserEngineSelector.GECKO) {
+        GeckoEngineAdapter(
+            context = app.applicationContext,
+            callbacks = engineCallbacks
+        )
+    } else {
+        AndroidWebViewEngineAdapter(
+            context = app.applicationContext,
+            adFilterEngine = adFilterEngine,
+            callbacks = engineCallbacks
+        )
+    }
+
+    fun setBrowserEngine(engineId: String) {
+        BrowserEngineSelector.write(app.applicationContext, engineId)
+        showMessage("Engine saved. Restart BeeSurf to apply.")
+    }
 
     val engineCapabilities: EngineCapabilities get() = engine.capabilities
     val engineTabStates: StateFlow<Map<String, TabRenderState>> get() = engine.tabStates
