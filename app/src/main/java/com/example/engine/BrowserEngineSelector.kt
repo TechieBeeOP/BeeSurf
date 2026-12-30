@@ -15,8 +15,8 @@ object BrowserEngineSelector {
     private const val KEY = "engine_id"
 
     fun read(context: Context): String {
-        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, WEBVIEW)
-        return if (saved == GECKO) GECKO else WEBVIEW
+        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, GECKO)
+        return if (saved == WEBVIEW) WEBVIEW else GECKO
     }
 
     fun write(context: Context, engineId: String) {
