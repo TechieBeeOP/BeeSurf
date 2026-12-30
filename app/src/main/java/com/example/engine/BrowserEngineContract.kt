@@ -182,11 +182,14 @@ object UrlResolver {
             return trimmed
         }
         if (lower.startsWith("http://")) {
-            return if (httpsOnly) "https://${trimmed.removePrefix("http://")}" else trimmed
+            val hostPart = trimmed.removePrefix("http://").substringBefore('/').substringBefore(':')
+            return if (httpsOnly && !isLocalNetworkHost(hostPart)) "https://${trimmed.removePrefix("http://")}" else trimmed
         }
 
         if (!trimmed.contains(" ") && (domainPattern.matches(trimmed) || lower.startsWith("localhost"))) {
-            val scheme = if (httpsOnly && !lower.startsWith("localhost")) "https://" else "http://"
+            val hostPart = trimmed.substringBefore('/').substringBefore(':')
+            val useHttps = httpsOnly && !lower.startsWith("localhost") && !isLocalNetworkHost(hostPart)
+            val scheme = if (useHttps) "https://" else "http://"
             return "$scheme$trimmed"
         }
 
@@ -208,4 +211,24 @@ object UrlResolver {
         val lower = url.trim().lowercase()
         return lower.startsWith("https://") || lower.startsWith("http://") || lower == "about:blank"
     }
+}
+
+/**
+ * True for IP literals, private/loopback ranges and local-network names (.local, .lan, single-label
+ * hosts). Such servers (BDIX/FTP/router pages) usually serve plain HTTP only, so HTTPS upgrade must skip them.
+ */
+fun isLocalNetworkHost(rawHost: String?): Boolean {
+    val host = rawHost?.trim()?.lowercase()?.removePrefix("[")?.removeSuffix("]") ?: return false
+    if (host.isEmpty()) return false
+    if (host == "localhost" || host.endsWith(".local") || host.endsWith(".lan") || host.endsWith(".home.arpa")) return true
+    if (!host.contains('.') && !host.contains(':')) return true
+    val parts = host.split('.')
+    if (parts.size == 4 && parts.all { p -> p.isNotEmpty() && p.all { it.isDigit() } && p.toIntOrNull()?.let { it in 0..255 } == true }) {
+        val a = parts[0].toInt()
+        val b = parts[1].toInt()
+        return a == 10 || a == 127 || (a == 172 && b in 16..31) || (a == 192 && b == 168) ||
+            (a == 169 && b == 254) || (a == 100 && b in 64..127)
+    }
+    if (host.contains(':')) return host == "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80")
+    return false
 }

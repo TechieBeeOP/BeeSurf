@@ -301,7 +301,8 @@ class AdFilterEngine {
                       var bigOverlay = rect.width >= window.innerWidth * 0.5 && rect.height >= window.innerHeight * 0.25;
                       var isVideoAd = el.tagName === 'VIDEO' || el.tagName === 'IFRAME' || el.querySelector('video, iframe');
                       var hasCloseText = /close|skip|×|✕|x\s*$/i.test((el.innerText || '').trim());
-                      if ((z >= 500 && bigOverlay && isVideoAd) || (hasCloseText && z >= 500 && bigOverlay)) {
+                      var narrowVideoAd = isVideoAd && z >= 500 && rect.width >= window.innerWidth * 0.3 && rect.height >= window.innerHeight * 0.2;
+                      if ((z >= 500 && bigOverlay && isVideoAd) || narrowVideoAd || (hasCloseText && z >= 500 && bigOverlay)) {
                         el.style.setProperty('display', 'none', 'important');
                         el.style.setProperty('pointer-events', 'none', 'important');
                       }

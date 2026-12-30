@@ -459,7 +459,7 @@ class AndroidWebViewEngineAdapter(
                     }
 
                     if (policy.httpsOnlyEnabled && uri.scheme.equals("http", ignoreCase = true) &&
-                        uri.host != "localhost" && uri.host != "127.0.0.1"
+                        uri.host != "localhost" && !isLocalNetworkHost(uri.host)
                     ) {
                         val upgraded = urlStr.replaceFirst("http://", "https://", ignoreCase = true)
                         view?.loadUrl(upgraded, buildRequestHeaders())
@@ -560,7 +560,12 @@ class AndroidWebViewEngineAdapter(
                     val reqUrl = request?.url?.toString() ?: return null
                     if (policy.adBlockerEnabled && request.isForMainFrame.not()) {
                         val match = adFilterEngine.evaluate(reqUrl, pageHosts[tabId])
-                        if (match.blocked) {
+                        val earlyPath = reqUrl.lowercase().substringBefore('?')
+                        val requestIsImage = request.requestHeaders?.get("Accept").orEmpty().contains("image/") ||
+                            listOf(".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif").any { earlyPath.endsWith(it) }
+                        // Images are only blocked by built-in ad domains; list-based hosts never hide page pictures
+                        val skipListImageBlock = requestIsImage && match.matchedRuleId != null
+                        if (match.blocked && !skipListImageBlock) {
                             val newCount = (blockedCounts[tabId] ?: 0) + 1
                             blockedCounts[tabId] = newCount
                             updateTabState(tabId) { it.copy(blockedCountOnPage = newCount) }

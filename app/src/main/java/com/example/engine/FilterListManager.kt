@@ -13,6 +13,9 @@ object FilterListManager {
     private const val CACHE_FILE_NAME = "adblock_filters.txt"
     private const val MAX_AGE_MS = 24L * 60 * 60 * 1000
     private const val MAX_COSMETIC_SELECTORS = 3000
+    private val PROTECTED_MEDIA_WORDS = listOf(
+        "img", "picture", "image", "thumb", "photo", "gallery", "poster", "video", "canvas", "svg", "figure"
+    )
 
     /** Generic element-hiding selectors (##selector) parsed from the last loaded list. */
     @Volatile
@@ -127,6 +130,9 @@ object FilterListManager {
         val s = selector.trim()
         if (s.isEmpty()) return null
         // Extended/scriptlet syntaxes are not plain CSS
+        val lower = s.lowercase()
+        // Picture, gallery and thumbnail containers must never be hidden by generic rules
+        if (PROTECTED_MEDIA_WORDS.any { lower.contains(it) }) return null
         if (s.contains("+js") || s.contains(":-abp") || s.contains(":style(") ||
             s.contains(":remove(") || s.contains(":upward(") || s.contains("{") || s.contains("}") ||
             s.contains("\n") || s.contains("\r")
