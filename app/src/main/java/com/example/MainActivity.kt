@@ -51,6 +51,7 @@ import com.example.engine.FileUploadBridge
 import com.example.engine.UrlResolver
 import com.example.ui.browser.BrowserScreen
 import com.example.ui.browser.FindInPageBar
+import com.example.ui.features.PopupConfirmDialog
 import com.example.ui.features.AdBlockerScreen
 import com.example.ui.features.BookmarksScreen
 import com.example.ui.features.DAppConsentDialog
@@ -779,6 +780,12 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                 visible = uiState.isFindInPageOpen,
                 onFind = { query, forward -> viewModel.findInActiveTab(query, forward) },
                 onClose = viewModel::closeFindInPage
+            )
+
+            PopupConfirmDialog(
+                prompt = uiState.pendingPopup,
+                onConfirm = viewModel::confirmPendingPopup,
+                onDismiss = viewModel::dismissPendingPopup
             )
 
             // 1DM-style Floating Liquid Glass "File(s) detected!" Video Grabber Popup
