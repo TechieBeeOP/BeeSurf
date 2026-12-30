@@ -16,10 +16,13 @@ android {
     applicationId = "com.aistudio.beesurf.fhuxwg"
     minSdk = 24
     targetSdk = 36
-    versionCode = 25
-    versionName = "1.1.20"
+    versionCode = 23
+    versionName = "1.1.18"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    // GeckoView artifact is arm64-v8a only; keep the APK limited to that ABI
+    ndk { abiFilters += listOf("arm64-v8a") }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -128,6 +131,7 @@ dependencies {
   implementation(libs.okhttp)
   implementation(libs.okhttp.dnsoverhttps)
   implementation(libs.androidx.webkit)
+  implementation(libs.geckoview)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
