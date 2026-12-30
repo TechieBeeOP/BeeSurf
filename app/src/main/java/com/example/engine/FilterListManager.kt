@@ -12,6 +12,11 @@ object FilterListManager {
     private const val EASYPRIVACY_URL = "https://easylist.to/easylist/easyprivacy.txt"
     private const val CACHE_FILE_NAME = "adblock_filters.txt"
     private const val MAX_AGE_MS = 24L * 60 * 60 * 1000
+    private const val MAX_COSMETIC_SELECTORS = 3000
+
+    /** Generic element-hiding selectors (##selector) parsed from the last loaded list. */
+    @Volatile
+    private var cosmeticSelectors: List<String> = emptyList()
 
     /** Result of a refresh attempt, used to show a status message to the user. */
     data class RefreshStatus(val ok: Boolean, val message: String)
@@ -39,16 +44,35 @@ object FilterListManager {
         }
     }
 
+    /**
+     * Parses the cached list into:
+     *  - domain block rules (||domain^), returned to the caller
+     *  - generic element-hiding selectors (##.selector), kept for cosmetic CSS injection
+     * Domain-specific cosmetic rules (example.com##.ad) and scriptlet (+js) rules are skipped,
+     * because they need per-site matching the WebView layer does not do yet.
+     */
     fun loadRules(context: Context): List<FilterRuleEntity> {
         val file = cacheFile(context)
-        if (!file.exists()) return emptyList()
+        if (!file.exists()) {
+            cosmeticSelectors = emptyList()
+            return emptyList()
+        }
         val rules = ArrayList<FilterRuleEntity>()
+        val selectors = LinkedHashSet<String>()
         var id = 1L
         file.useLines { lines ->
             lines.forEach { raw ->
                 val line = raw.trim()
                 if (line.isEmpty() || line.startsWith("!") || line.startsWith("[")) return@forEach
+
+                if (line.startsWith("##")) {
+                    if (selectors.size < MAX_COSMETIC_SELECTORS) {
+                        parseCosmeticSelector(line.removePrefix("##"))?.let { selectors.add(it) }
+                    }
+                    return@forEach
+                }
                 if (line.contains("##") || line.contains("#@#") || line.contains("#?#")) return@forEach
+
                 val isAllow = line.startsWith("@@")
                 // Skip path/option-scoped @@ exception rules so they don't accidentally disable the entire blocker on a site
                 if (isAllow && (line.contains("$") || line.contains("/") && line.indexOf('/') < line.length - 1)) return@forEach
@@ -71,7 +95,53 @@ object FilterListManager {
                 )
             }
         }
+        cosmeticSelectors = selectors.toList()
         return rules
+    }
+
+    /**
+     * JavaScript to run on a page: injects one style block that hides every generic
+     * EasyList element-hiding selector. Returns a no-op script when no list is loaded.
+     */
+    fun cosmeticCssJs(): String {
+        val selectors = cosmeticSelectors
+        if (selectors.isEmpty()) return "void 0;"
+        val css = selectors.joinToString(",\n") + " { display: none !important; }"
+        return """
+            (function() {
+              try {
+                var id = 'beesurf-easylist-cosmetic';
+                var el = document.getElementById(id);
+                if (!el) {
+                  el = document.createElement('style');
+                  el.id = id;
+                  (document.head || document.documentElement).appendChild(el);
+                }
+                el.textContent = ${jsString(css)};
+              } catch (e) {}
+            })();
+        """.trimIndent()
+    }
+
+    private fun parseCosmeticSelector(selector: String): String? {
+        val s = selector.trim()
+        if (s.isEmpty()) return null
+        // Extended/scriptlet syntaxes are not plain CSS
+        if (s.contains("+js") || s.contains(":-abp") || s.contains(":style(") ||
+            s.contains(":remove(") || s.contains(":upward(") || s.contains("{") || s.contains("}") ||
+            s.contains("\n") || s.contains("\r")
+        ) return null
+        return s
+    }
+
+    private fun jsString(value: String): String {
+        val escaped = value
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+            .replace("\n", "\\n")
+            .replace("\r", "")
+            .replace("</", "<\\/")
+        return "\"$escaped\""
     }
 
     private fun cacheFile(context: Context): File = File(context.cacheDir, CACHE_FILE_NAME)

@@ -531,6 +531,7 @@ class AndroidWebViewEngineAdapter(
                         if (policy.adBlockerEnabled && finalUrl.startsWith("http") && !adFilterEngine.isHostAllowlisted(host)) {
                             wv.evaluateJavascript(AdFilterEngine.ANTI_POPUP_AND_HIJACK_JS, null)
                             wv.evaluateJavascript(AdFilterEngine.COSMETIC_AD_HIDE_CSS_JS, null)
+                            wv.evaluateJavascript(FilterListManager.cosmeticCssJs(), null)
                         }
                         if (policy.desktopModeEnabled && finalUrl.startsWith("http")) {
                             injectDesktopViewportOverride(wv)
