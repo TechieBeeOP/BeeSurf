@@ -696,28 +696,26 @@ object MediaStreamInspector {
     }
 
     private fun buildCleanHlsFileName(variantUrl: String, pageTitle: String, qualityTag: String): String {
-        val lastSeg = try {
-            Uri.parse(variantUrl).lastPathSegment.orEmpty()
-        } catch (_: Exception) {
-            ""
-        }
-        val baseStem = lastSeg.substringBeforeLast('.', lastSeg)
-        val genericNames = setOf("index", "master", "playlist", "manifest", "chunklist", "video", "stream", "hls")
-        val stem = if (baseStem.isNotBlank() && baseStem.lowercase() !in genericNames) {
-            sanitizeStem(baseStem)
+        val fromTitle = sanitizeStem(pageTitle)
+        val stem = if (fromTitle.isNotBlank()) {
+            fromTitle
         } else {
-            val cleanTitle = sanitizeStem(pageTitle).take(42).ifBlank { "hls_video" }
-            val qPart = qualityTag.lowercase().takeIf { it.isNotBlank() && it != "hls" }
-            if (qPart != null) "${cleanTitle}_$qPart" else cleanTitle
+            val urlStem = try {
+                Uri.parse(variantUrl).lastPathSegment.orEmpty().substringBeforeLast('.', "")
+            } catch (_: Exception) {
+                ""
+            }
+            sanitizeStem(urlStem).ifBlank { "video" }
         }
         return "$stem.mp4"
     }
 
     private fun sanitizeStem(raw: String): String {
-        return raw.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        return raw.replace(Regex("[^\\p{L}\\p{M}\\p{N}._\\- ]"), "_")
+            .replace(Regex("\\s+"), "_")
             .replace(Regex("_+"), "_")
-            .trim('_')
-            .take(56)
+            .trim('_', '.', ' ')
+            .take(80)
     }
 
     private fun extractHeightFromText(text: String): Int {

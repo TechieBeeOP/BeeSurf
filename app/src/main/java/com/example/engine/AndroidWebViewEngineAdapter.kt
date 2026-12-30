@@ -72,6 +72,7 @@ class AndroidWebViewEngineAdapter(
     private val privateFlags = HashMap<String, Boolean>()
     private val pageHosts = ConcurrentHashMap<String, String>()
     private val pageUrls = ConcurrentHashMap<String, String>()
+    private val lastUserTouchAt = ConcurrentHashMap<String, Long>()
     private val pageTitles = ConcurrentHashMap<String, String>()
     private val blockedCounts = ConcurrentHashMap<String, Int>()
     private val inspectedCandidateUrls = ConcurrentHashMap<String, MutableSet<String>>()
@@ -267,16 +268,31 @@ class AndroidWebViewEngineAdapter(
             addJavascriptInterface(ContextMenuProbeJsInterface(tabId), "BeeSurfContext")
             addJavascriptInterface(CaptchaSolverJsInterface(tabId), "BeeSurfCaptcha")
 
+            setOnTouchListener { _, event ->
+                if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                    lastUserTouchAt[tabId] = System.currentTimeMillis()
+                }
+                false
+            }
+
             setOnLongClickListener { view ->
                 val wv = view as? WebView ?: return@setOnLongClickListener false
                 handleWebViewLongPress(tabId, wv)
             }
 
             setDownloadListener { url, _, contentDisposition, mimeType, _ ->
-                if (UrlResolver.isSafeBrowsableUrl(url)) {
-                    val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
-                    callbacks.onDownloadRequested(url, fileName, mimeType ?: "application/octet-stream")
+                if (!UrlResolver.isSafeBrowsableUrl(url)) return@setDownloadListener
+                if (policy.adBlockerEnabled && adFilterEngine.evaluate(url, pageHosts[tabId]).blocked) {
+                    callbacks.onAdBlocked(tabId, -1L, UrlResolver.extractDisplayHost(url))
+                    return@setDownloadListener
                 }
+                val lastTouch = lastUserTouchAt[tabId] ?: 0L
+                if (System.currentTimeMillis() - lastTouch > 8_000L) {
+                    callbacks.onEngineNotice("Blocked an automatic download")
+                    return@setDownloadListener
+                }
+                val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+                callbacks.onDownloadRequested(url, fileName, mimeType ?: "application/octet-stream")
             }
 
             webChromeClient = object : WebChromeClient() {
@@ -548,6 +564,16 @@ class AndroidWebViewEngineAdapter(
                             blockedCounts[tabId] = newCount
                             updateTabState(tabId) { it.copy(blockedCountOnPage = newCount) }
                             callbacks.onAdBlocked(tabId, match.matchedRuleId ?: -1L, UrlResolver.extractDisplayHost(reqUrl))
+                            val lowerPath = reqUrl.lowercase().substringBefore('?')
+                            val isImage = request.requestHeaders?.get("Accept").orEmpty().contains("image/") ||
+                                listOf(".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif").any { lowerPath.endsWith(it) }
+                            if (isImage) {
+                                val pixel = android.util.Base64.decode(
+                                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+                                    android.util.Base64.DEFAULT
+                                )
+                                return WebResourceResponse("image/png", null, ByteArrayInputStream(pixel))
+                            }
                             return WebResourceResponse(
                                 "text/plain",
                                 "utf-8",

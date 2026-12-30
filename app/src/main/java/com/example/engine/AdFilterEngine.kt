@@ -291,7 +291,7 @@ class AdFilterEngine {
                     var nodes = document.querySelectorAll('div, section, aside, iframe, video');
                     for (var i = 0; i < nodes.length && i < 400; i++) {
                       var el = nodes[i];
-                      if (el.dataset && el.dataset.beesurfChecked === '1') continue;
+                      
                       var cs = window.getComputedStyle(el);
                       if (!cs) continue;
                       var isFixedOrAbs = cs.position === 'fixed' || cs.position === 'absolute' || cs.position === 'sticky';
@@ -301,11 +301,11 @@ class AdFilterEngine {
                       var bigOverlay = rect.width >= window.innerWidth * 0.5 && rect.height >= window.innerHeight * 0.25;
                       var isVideoAd = el.tagName === 'VIDEO' || el.tagName === 'IFRAME' || el.querySelector('video, iframe');
                       var hasCloseText = /close|skip|×|✕|x\s*$/i.test((el.innerText || '').trim());
-                      if ((z >= 900 && bigOverlay && isVideoAd) || (hasCloseText && z >= 500 && bigOverlay)) {
+                      if ((z >= 500 && bigOverlay && isVideoAd) || (hasCloseText && z >= 500 && bigOverlay)) {
                         el.style.setProperty('display', 'none', 'important');
                         el.style.setProperty('pointer-events', 'none', 'important');
                       }
-                      if (el.dataset) el.dataset.beesurfChecked = '1';
+                      
                     }
                   } catch (e) {}
                 }
