@@ -57,12 +57,32 @@ class GeckoEngineAdapter(
         supportsNativeCrxBackgroundWorkers = false,
         supportsContentScriptExtensions = true,
         supportsHardwareAcceleration = true,
-        supportsAdInterception = false, // enabled in step 4 (uBlock Origin)
+        supportsAdInterception = true, // uBlock Origin installed in runtime() (step 4)
         supportsWeb3Eip1193Bridge = false // step 8
     )
 
     override fun updatePolicy(policy: EngineRuntimePolicy) {
+        val changed = this.policy.desktopModeEnabled != policy.desktopModeEnabled
         this.policy = policy
+        if (changed) {
+            tabs.keys.toList().forEach { applyDesktopMode(it) }
+        }
+    }
+
+    /**
+     * Desktop View switches the user agent and the viewport for this tab's session.
+     * The page reloads so the server sends the desktop layout.
+     */
+    private fun applyDesktopMode(tabId: String, reloadAfter: Boolean = true) {
+        val handle = tabs[tabId] ?: return
+        val desktop = policy.desktopModeEnabled
+        handle.session.settings.setUserAgentMode(
+            if (desktop) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE
+        )
+        handle.session.settings.setViewportMode(
+            if (desktop) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE
+        )
+        if (reloadAfter) handle.session.reload()
     }
 
     override fun getOrCreateTabView(tabId: String, isPrivate: Boolean, initialUrl: String?): View {
@@ -91,6 +111,7 @@ class GeckoEngineAdapter(
         view.setSession(session)
 
         tabs[tabId] = TabHandle(session, view, container, isPrivate)
+        applyDesktopMode(tabId, reloadAfter = false)
         applyInsets(tabId)
         updateState(tabId) { it.copy(tabId = tabId, url = initialUrl.orEmpty()) }
 
@@ -286,11 +307,32 @@ class GeckoEngineAdapter(
         @Volatile
         private var sRuntime: GeckoRuntime? = null
 
+        private const val UBO_XPI_URL = "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi"
+
         /** GeckoRuntime can only be created once per process. */
         private fun runtime(context: Context): GeckoRuntime {
             return sRuntime ?: synchronized(this) {
-                sRuntime ?: GeckoRuntime.create(context.applicationContext).also { sRuntime = it }
+                sRuntime ?: GeckoRuntime.create(context.applicationContext).also {
+                    sRuntime = it
+                    installUblockOrigin(it)
+                }
             }
+        }
+
+        /**
+         * Installs uBlock Origin from AMO once per runtime. The extension is allowed in private
+         * tabs so blocking applies everywhere. Failure is logged and browsing continues without it.
+         */
+        private fun installUblockOrigin(runtime: GeckoRuntime) {
+            runtime.webExtensionController.install(UBO_XPI_URL).accept(
+                { extension ->
+                    extension?.setAllowedInPrivateBrowsing(true)
+                    android.util.Log.i("GeckoEngine", "uBlock Origin installed: ${extension?.id}")
+                },
+                { error ->
+                    android.util.Log.w("GeckoEngine", "uBlock Origin install failed", error)
+                }
+            )
         }
     }
 }
