@@ -435,6 +435,8 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                         onToggleGreetingWidget = viewModel::updateShowGreetingWidget,
                         onToggleSpeedDialWidget = viewModel::updateShowSpeedDialWidget,
                         onSearchEngineChange = viewModel::updateSearchEngine,
+                        browserEngineId = viewModel.activeEngineId,
+                        onBrowserEngineChange = viewModel::setBrowserEngine,
                         onWeb3ChainChange = viewModel::selectWeb3Network,
                         onCustomRpcSave = {
                             viewModel.updateCustomRpcUrl(it)
