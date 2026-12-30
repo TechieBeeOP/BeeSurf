@@ -118,6 +118,8 @@ fun SettingsScreen(
     onToggleGreetingWidget: (Boolean) -> Unit,
     onToggleSpeedDialWidget: (Boolean) -> Unit,
     onSearchEngineChange: (String) -> Unit,
+    browserEngineId: String = "webview",
+    onBrowserEngineChange: (String) -> Unit = {},
     onWeb3ChainChange: (String) -> Unit,
     onCustomRpcSave: (String) -> Unit,
     onToggleDappInjection: (Boolean) -> Unit,
@@ -540,6 +542,25 @@ fun SettingsScreen(
                             )
                         }
                     }
+
+                    SectionMiniLabel("Browser Engine")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = browserEngineId == "webview",
+                            onClick = { onBrowserEngineChange("webview") },
+                            label = { Text("Android WebView") }
+                        )
+                        FilterChip(
+                            selected = browserEngineId == "gecko",
+                            onClick = { onBrowserEngineChange("gecko") },
+                            label = { Text("Firefox (GeckoView)") }
+                        )
+                    }
+                    Text(
+                        "Restart BeeSurf after changing the engine.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = secondaryTextColor
+                    )
                 }
             }
 
