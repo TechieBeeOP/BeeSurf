@@ -1,6 +1,8 @@
 package com.example.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -100,7 +102,14 @@ fun BeeSurfTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = BeeSurfTypography,
-            content = content
-        )
+        ) {
+            // Plain Text outside a Surface otherwise falls back to black, which is unreadable on dark backgrounds
+            CompositionLocalProvider(
+                LocalContentColor provides colorScheme.onBackground,
+                LocalTextStyle provides LocalTextStyle.current.copy(color = colorScheme.onBackground)
+            ) {
+                content()
+            }
+        }
     }
 }
