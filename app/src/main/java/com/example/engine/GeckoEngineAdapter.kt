@@ -2,23 +2,28 @@ package com.example.engine
 
 import android.content.Context
 import android.view.View
+import android.view.ViewGroup
+import android.webkit.URLUtil
+import android.widget.FrameLayout
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.WebResponse
 import java.util.concurrent.ConcurrentHashMap
 
 /**
  * GeckoView (Firefox engine) implementation of [BrowserEngineProvider].
  *
- * Step 1 scope: one GeckoSession per tab, page loading, back/forward/reload/stop,
- * and tab state (url, title, progress, loading, canGoBack/canGoForward).
- * Every other method is a documented no-op for now and is implemented in later steps
- * (see docs/geckoview_migration_plan.md). The ViewModel can call all of them safely.
+ * Done so far: one GeckoSession per tab, page loading, back/forward/reload/stop,
+ * tab state, bar insets (content starts below the address bar and ends above the bottom bar),
+ * downloads routed to the grabber list, and popups / target=_blank opened as new BeeSurf tabs.
+ * Remaining methods are no-ops until their step (see docs/geckoview_migration_plan.md).
  */
 class GeckoEngineAdapter(
     private val context: Context,
@@ -28,11 +33,14 @@ class GeckoEngineAdapter(
     private class TabHandle(
         val session: GeckoSession,
         val view: GeckoView,
+        val container: FrameLayout,
         val isPrivate: Boolean
     )
 
     private val tabs = ConcurrentHashMap<String, TabHandle>()
+    private val insets = ConcurrentHashMap<String, Pair<Int, Int>>()
     private var policy: EngineRuntimePolicy = EngineRuntimePolicy()
+    private val density: Float = context.resources.displayMetrics.density
 
     private val _tabStates = MutableStateFlow<Map<String, TabRenderState>>(emptyMap())
     override val tabStates: StateFlow<Map<String, TabRenderState>> = _tabStates.asStateFlow()
@@ -53,29 +61,60 @@ class GeckoEngineAdapter(
     )
 
     override fun updatePolicy(policy: EngineRuntimePolicy) {
-        // Stored now; applied per step (HTTPS-only, DNT, UA, dark mode, DoH) in later steps.
         this.policy = policy
     }
 
     override fun getOrCreateTabView(tabId: String, isPrivate: Boolean, initialUrl: String?): View {
-        tabs[tabId]?.let { return it.view }
+        tabs[tabId]?.let { return it.container }
 
         val session = GeckoSession(
             GeckoSessionSettings.Builder().usePrivateMode(isPrivate).build()
         )
         val view = GeckoView(context)
+        val container = FrameLayout(context).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            addView(
+                view,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
 
         attachDelegates(session, tabId, isPrivate)
         session.open(runtime(context))
         view.setSession(session)
 
-        tabs[tabId] = TabHandle(session, view, isPrivate)
+        tabs[tabId] = TabHandle(session, view, container, isPrivate)
+        applyInsets(tabId)
         updateState(tabId) { it.copy(tabId = tabId, url = initialUrl.orEmpty()) }
 
         if (!initialUrl.isNullOrBlank()) {
             session.loadUri(initialUrl)
         }
-        return view
+        return container
+    }
+
+    override fun updateVisibleBarInsets(tabId: String, topDp: Int, bottomDp: Int) {
+        insets[tabId] = topDp.coerceIn(0, 120) to bottomDp.coerceIn(0, 140)
+        applyInsets(tabId)
+    }
+
+    private fun applyInsets(tabId: String) {
+        val handle = tabs[tabId] ?: return
+        val (topDp, bottomDp) = insets[tabId] ?: return
+        handle.container.post {
+            handle.container.setPadding(
+                0,
+                (topDp * density).toInt(),
+                0,
+                (bottomDp * density).toInt()
+            )
+        }
     }
 
     override fun loadUrl(tabId: String, url: String) {
@@ -83,7 +122,6 @@ class GeckoEngineAdapter(
     }
 
     override fun loadUrlBypassingExternalApp(tabId: String, url: String) {
-        // External-app interception is not implemented yet; same as loadUrl for now.
         loadUrl(tabId, url)
     }
 
@@ -103,10 +141,9 @@ class GeckoEngineAdapter(
         tabs[tabId]?.session?.stop()
     }
 
-    // ---- Step 5-7 (not implemented yet) ----
+    // ---- Later steps (not implemented yet) ----
     override fun findInPage(tabId: String, query: String, forward: Boolean) = Unit
     override fun clearFindInPage(tabId: String) = Unit
-    override fun updateVisibleBarInsets(tabId: String, topDp: Int, bottomDp: Int) = Unit
     override fun scanActivePageMedia(tabId: String) = Unit
     override fun clearMediaForTab(tabId: String) = Unit
     override fun closePopupWebView() {
@@ -118,6 +155,7 @@ class GeckoEngineAdapter(
 
     override fun destroyTab(tabId: String) {
         val handle = tabs.remove(tabId) ?: return
+        insets.remove(tabId)
         handle.view.releaseSession()
         handle.session.close()
         _tabStates.update { it - tabId }
@@ -157,11 +195,24 @@ class GeckoEngineAdapter(
             override fun onCanGoForward(session: GeckoSession, canGoForward: Boolean) {
                 updateState(tabId) { it.copy(canGoForward = canGoForward) }
             }
+
+            // window.open / target=_blank / popup: open as a new BeeSurf tab and deny the raw popup
+            override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
+                callbacks.onOpenInNewTabRequested(uri, isPrivate)
+                return null
+            }
         })
 
         session.setContentDelegate(object : GeckoSession.ContentDelegate {
             override fun onTitleChange(session: GeckoSession, title: String?) {
                 updateState(tabId) { it.copy(title = title?.takeIf { t -> t.isNotBlank() } ?: it.title) }
+            }
+
+            // Responses Gecko cannot display (files, archives, video downloads) arrive here
+            override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
+                val url = response.uri
+                val fileName = URLUtil.guessFileName(url, null, null)
+                callbacks.onDownloadRequested(url, fileName, "application/octet-stream")
             }
         })
     }
@@ -169,8 +220,7 @@ class GeckoEngineAdapter(
     private fun updateState(tabId: String, transform: (TabRenderState) -> TabRenderState) {
         _tabStates.update { current ->
             val old = current[tabId] ?: TabRenderState(tabId = tabId)
-            val next = transform(old)
-            current + (tabId to next)
+            current + (tabId to transform(old))
         }
         _tabStates.value[tabId]?.let { callbacks.onTabStateUpdated(it) }
     }
