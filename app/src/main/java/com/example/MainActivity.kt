@@ -51,11 +51,14 @@ import com.example.engine.FileUploadBridge
 import com.example.engine.UrlResolver
 import com.example.ui.browser.BrowserScreen
 import com.example.ui.browser.FindInPageBar
+import com.example.ui.features.PopupConfirmDialog
 import com.example.ui.features.AdBlockerScreen
 import com.example.ui.features.BookmarksScreen
 import com.example.ui.features.DAppConsentDialog
 import com.example.ui.features.DownloadsScreen
 import com.example.ui.features.ExtensionsScreen
+import com.example.ui.features.GeckoAddonInstallDialog
+import com.example.ui.features.GeckoAddonPopupDialog
 import com.example.ui.features.GeminiAssistantSheet
 import com.example.ui.features.HistoryScreen
 import com.example.ui.features.ProfileAndBackupSheet
@@ -142,6 +145,15 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
     val history by viewModel.history.collectAsStateWithLifecycle()
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
     val extensions by viewModel.extensions.collectAsStateWithLifecycle()
+    val geckoAddons by viewModel.geckoAddons.collectAsStateWithLifecycle()
+    val pendingGeckoInstallPrompt by viewModel.pendingGeckoInstallPrompt.collectAsStateWithLifecycle()
+    val activeGeckoAddonPopup by viewModel.activeGeckoAddonPopup.collectAsStateWithLifecycle()
+    val isGeckoAddonBusy by viewModel.isGeckoAddonBusy.collectAsStateWithLifecycle()
+    val amoCatalog by viewModel.amoCatalog.collectAsStateWithLifecycle()
+    val isAmoLoading by viewModel.isAmoLoading.collectAsStateWithLifecycle()
+    val amoError by viewModel.amoError.collectAsStateWithLifecycle()
+    val amoSearchQuery by viewModel.amoSearchQuery.collectAsStateWithLifecycle()
+    val amoFilter by viewModel.amoFilter.collectAsStateWithLifecycle()
     val filterRules by viewModel.filterRules.collectAsStateWithLifecycle()
     val engineTabStates by viewModel.engineTabStates.collectAsStateWithLifecycle()
     val activePopupWebView by viewModel.activePopupWebView.collectAsStateWithLifecycle()
@@ -187,6 +199,13 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
     val extensionFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             viewModel.inspectAndAddExtensionFromUri(uri)
+        }
+    }
+
+    // SAF picker for installing signed Mozilla Firefox .xpi add-on packages
+    val extensionXpiPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            viewModel.installGeckoAddonFromFileUri(uri)
         }
     }
 
@@ -435,6 +454,8 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                         onToggleGreetingWidget = viewModel::updateShowGreetingWidget,
                         onToggleSpeedDialWidget = viewModel::updateShowSpeedDialWidget,
                         onSearchEngineChange = viewModel::updateSearchEngine,
+                        browserEngineId = viewModel.activeEngineId,
+                        onBrowserEngineChange = viewModel::setBrowserEngine,
                         onWeb3ChainChange = viewModel::selectWeb3Network,
                         onCustomRpcSave = {
                             viewModel.updateCustomRpcUrl(it)
@@ -491,14 +512,36 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                     ExtensionsScreen(
                         extensions = extensions,
                         capabilities = viewModel.engineCapabilities,
+                        geckoAddons = geckoAddons,
+                        amoCatalog = amoCatalog,
+                        isAmoLoading = isAmoLoading,
+                        amoError = amoError,
+                        amoSearchQuery = amoSearchQuery,
+                        amoFilter = amoFilter,
+                        isGeckoAddonBusy = isGeckoAddonBusy,
                         onBack = { viewModel.navigateBack() },
                         onPickExtensionArchive = {
                             extensionFilePicker.launch(arrayOf("application/zip", "application/x-chrome-extension", "application/octet-stream", "*/*"))
                         },
+                        onPickXpiArchive = {
+                            extensionXpiPicker.launch(arrayOf("application/x-xpinstall", "application/zip", "application/octet-stream", "*/*"))
+                        },
                         onCreateUserScript = viewModel::createUserScriptExtension,
                         onToggleEnabled = viewModel::setExtensionEnabled,
                         onTogglePinned = viewModel::setExtensionPinned,
-                        onRemove = viewModel::removeExtension
+                        onRemove = viewModel::removeExtension,
+                        onRefreshGeckoAddons = viewModel::refreshGeckoAddons,
+                        onUpdateAllGeckoAddons = viewModel::updateAllGeckoAddons,
+                        onToggleGeckoAddonEnabled = viewModel::setGeckoAddonEnabled,
+                        onToggleGeckoAddonPrivate = viewModel::setGeckoAddonPrivateBrowsing,
+                        onUninstallGeckoAddon = viewModel::uninstallGeckoAddon,
+                        onOpenGeckoAddonPopup = viewModel::openGeckoAddonPopup,
+                        onOpenGeckoAddonPage = viewModel::openGeckoAddonPage,
+                        onOpenOfficialAmoStore = viewModel::openOfficialAmoStore,
+                        onAmoSearchQueryChange = viewModel::updateAmoSearchQuery,
+                        onAmoSearchSubmit = viewModel::searchAmoAddons,
+                        onAmoFilterSelect = { filter -> viewModel.loadAmoCatalog(filter, forceReload = true) },
+                        onInstallAmoAddon = viewModel::installGeckoAddonFromAmo
                     )
                 }
 
@@ -777,6 +820,37 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                 visible = uiState.isFindInPageOpen,
                 onFind = { query, forward -> viewModel.findInActiveTab(query, forward) },
                 onClose = viewModel::closeFindInPage
+            )
+
+            activeGeckoAddonPopup?.let { addonPopup ->
+                GeckoAddonPopupDialog(
+                    popup = addonPopup,
+                    onOpenInTab = { url ->
+                        viewModel.closeGeckoAddonPopup()
+                        viewModel.openGeckoAddonPage(url)
+                    },
+                    onDismiss = {
+                        viewModel.closeGeckoAddonPopup()
+                    }
+                )
+            }
+
+            pendingGeckoInstallPrompt?.let { addonPrompt ->
+                GeckoAddonInstallDialog(
+                    prompt = addonPrompt,
+                    onConfirm = { allowPrivate ->
+                        viewModel.respondToGeckoInstallPrompt(allow = true, allowPrivateBrowsing = allowPrivate)
+                    },
+                    onDismiss = {
+                        viewModel.dismissGeckoInstallPrompt()
+                    }
+                )
+            }
+
+            PopupConfirmDialog(
+                prompt = uiState.pendingPopup,
+                onConfirm = viewModel::confirmPendingPopup,
+                onDismiss = viewModel::dismissPendingPopup
             )
 
             // 1DM-style Floating Liquid Glass "File(s) detected!" Video Grabber Popup

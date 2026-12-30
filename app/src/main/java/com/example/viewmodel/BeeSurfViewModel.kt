@@ -28,14 +28,23 @@ import com.example.engine.BrowserEngineProvider
 import com.example.engine.DAppBridgeRequest
 import com.example.engine.DetectedMediaResource
 import com.example.engine.EngineCapabilities
+import com.example.engine.BrowserEngineSelector
 import com.example.engine.EngineRuntimePolicy
+import com.example.engine.GeckoEngineAdapter
 import com.example.engine.ExternalAppLinkHelper
 import com.example.engine.PendingExternalAppPrompt
+import com.example.engine.PendingPopupPrompt
 import com.example.engine.PopupWebViewState
 import com.example.engine.TabRenderState
 import com.example.engine.UrlResolver
 import com.example.engine.WebLongPressTarget
 import com.example.extensions.ExtensionPackageInspector
+import com.example.extensions.gecko.AmoAddonCatalogItem
+import com.example.extensions.gecko.AmoStoreClient
+import com.example.extensions.gecko.GeckoAddonItem
+import com.example.extensions.gecko.GeckoAddonManager
+import com.example.extensions.gecko.GeckoAddonPopupState
+import com.example.extensions.gecko.PendingAddonInstallPrompt
 import com.example.ui.theme.AppThemeMode
 import com.example.wallet.ChainFamily
 import com.example.wallet.CustomErc20Token
@@ -134,7 +143,8 @@ data class BeeSurfUiState(
     val totalSessionBlocked: Int = 0,
     val isBrowserChromeVisible: Boolean = true,
     val longPressTarget: WebLongPressTarget? = null,
-    val pendingExternalAppPrompt: PendingExternalAppPrompt? = null
+    val pendingExternalAppPrompt: PendingExternalAppPrompt? = null,
+    val pendingPopup: PendingPopupPrompt? = null
 )
 
 class BeeSurfViewModel(application: Application) : AndroidViewModel(application) {
@@ -298,6 +308,10 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
             _uiState.update { it.copy(pendingExternalAppPrompt = prompt) }
         }
 
+        override fun onPopupConfirmRequested(url: String, isPrivate: Boolean) {
+            _uiState.update { it.copy(pendingPopup = PendingPopupPrompt(url, isPrivate)) }
+        }
+
         override fun onOpenInNewTabRequested(url: String, isPrivate: Boolean) {
             openUrlOrSearch(url, openInNewTab = true, isPrivate = isPrivate)
         }
@@ -307,11 +321,26 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    val engine: BrowserEngineProvider = AndroidWebViewEngineAdapter(
-        context = app.applicationContext,
-        adFilterEngine = adFilterEngine,
-        callbacks = engineCallbacks
-    )
+    /** Engine chosen in Settings; applied on next app start. */
+    val activeEngineId: String = BrowserEngineSelector.read(app.applicationContext)
+
+    val engine: BrowserEngineProvider = if (activeEngineId == BrowserEngineSelector.GECKO) {
+        GeckoEngineAdapter(
+            context = app.applicationContext,
+            callbacks = engineCallbacks
+        )
+    } else {
+        AndroidWebViewEngineAdapter(
+            context = app.applicationContext,
+            adFilterEngine = adFilterEngine,
+            callbacks = engineCallbacks
+        )
+    }
+
+    fun setBrowserEngine(engineId: String) {
+        BrowserEngineSelector.write(app.applicationContext, engineId)
+        showMessage("Engine saved. Restart BeeSurf to apply.")
+    }
 
     val engineCapabilities: EngineCapabilities get() = engine.capabilities
     val engineTabStates: StateFlow<Map<String, TabRenderState>> get() = engine.tabStates
@@ -635,6 +664,16 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
     }
 
     // --- Browsing & Tabs ---
+
+    fun confirmPendingPopup() {
+        val prompt = _uiState.value.pendingPopup ?: return
+        _uiState.update { it.copy(pendingPopup = null) }
+        openUrlOrSearch(prompt.url, openInNewTab = true, isPrivate = prompt.isPrivate)
+    }
+
+    fun dismissPendingPopup() {
+        _uiState.update { it.copy(pendingPopup = null) }
+    }
 
     fun openUrlOrSearch(rawInput: String, openInNewTab: Boolean = false, isPrivate: Boolean = false) {
         val prefs = preferences.value
@@ -1235,6 +1274,143 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
         if (id.isNotBlank()) {
             engine.scanActivePageMedia(id)
             showMessage("Scanning active page for playable non-DRM media...")
+        }
+    }
+
+    // --- Mozilla Firefox Add-ons (GeckoView + Official AMO API v5) ---
+
+    val geckoAddons: StateFlow<List<GeckoAddonItem>> = GeckoAddonManager.installedAddons
+    val pendingGeckoInstallPrompt: StateFlow<PendingAddonInstallPrompt?> = GeckoAddonManager.pendingInstallPrompt
+    val isGeckoAddonBusy: StateFlow<Boolean> = GeckoAddonManager.isBusy
+    val activeGeckoAddonPopup: StateFlow<GeckoAddonPopupState?> = GeckoAddonManager.activePopup
+
+    private val _amoCatalog = MutableStateFlow<List<AmoAddonCatalogItem>>(emptyList())
+    val amoCatalog: StateFlow<List<AmoAddonCatalogItem>> = _amoCatalog.asStateFlow()
+
+    private val _isAmoLoading = MutableStateFlow(false)
+    val isAmoLoading: StateFlow<Boolean> = _isAmoLoading.asStateFlow()
+
+    private val _amoError = MutableStateFlow<String?>(null)
+    val amoError: StateFlow<String?> = _amoError.asStateFlow()
+
+    private val _amoSearchQuery = MutableStateFlow("")
+    val amoSearchQuery: StateFlow<String> = _amoSearchQuery.asStateFlow()
+
+    private val _amoFilter = MutableStateFlow("popular")
+    val amoFilter: StateFlow<String> = _amoFilter.asStateFlow()
+
+    fun refreshGeckoAddons() {
+        val geckoAdapter = engine as? GeckoEngineAdapter
+        if (geckoAdapter != null) {
+            geckoAdapter.ensureAddonRuntimeReady()
+        } else {
+            GeckoAddonManager.refreshInstalledAddons()
+        }
+    }
+
+    fun updateAmoSearchQuery(query: String) {
+        _amoSearchQuery.value = query
+    }
+
+    fun loadAmoCatalog(filter: String = _amoFilter.value, forceReload: Boolean = false) {
+        _amoFilter.value = filter
+        if (!forceReload && _amoCatalog.value.isNotEmpty() && _amoSearchQuery.value.isBlank() && filter == _amoFilter.value) {
+            // Still reload if caller switched filter or catalog is empty
+        }
+        viewModelScope.launch {
+            _isAmoLoading.value = true
+            _amoError.value = null
+            val query = _amoSearchQuery.value.trim()
+            val result = when {
+                query.isNotEmpty() -> AmoStoreClient.searchAndroidAddons(query)
+                filter == "recommended" -> AmoStoreClient.fetchRecommendedAndroidAddons()
+                else -> AmoStoreClient.fetchPopularAndroidAddons()
+            }
+            result.onSuccess { list ->
+                _amoCatalog.value = list
+            }.onFailure { err ->
+                _amoError.value = err.message ?: "Could not load addons.mozilla.org"
+            }
+            _isAmoLoading.value = false
+        }
+    }
+
+    fun searchAmoAddons(query: String) {
+        _amoSearchQuery.value = query
+        loadAmoCatalog(filter = _amoFilter.value, forceReload = true)
+    }
+
+    fun installGeckoAddonFromAmo(item: AmoAddonCatalogItem) {
+        val geckoAdapter = engine as? GeckoEngineAdapter
+        if (geckoAdapter == null) {
+            showMessage("Switch engine to GeckoView (Firefox) in Settings to install Firefox add-ons.")
+            return
+        }
+        geckoAdapter.ensureAddonRuntimeReady()
+        GeckoAddonManager.installFromXpiUrl(item.xpiDownloadUrl)
+    }
+
+    fun installGeckoAddonFromFileUri(uri: Uri) {
+        val geckoAdapter = engine as? GeckoEngineAdapter
+        if (geckoAdapter == null) {
+            showMessage("Switch engine to GeckoView (Firefox) in Settings to install .xpi files.")
+            return
+        }
+        geckoAdapter.ensureAddonRuntimeReady()
+        GeckoAddonManager.installFromFileUri(app, uri)
+    }
+
+    fun setGeckoAddonEnabled(addonId: String, enabled: Boolean) {
+        GeckoAddonManager.setEnabled(addonId, enabled)
+    }
+
+    fun setGeckoAddonPrivateBrowsing(addonId: String, allowed: Boolean) {
+        GeckoAddonManager.setAllowedInPrivateBrowsing(addonId, allowed)
+    }
+
+    fun uninstallGeckoAddon(addonId: String) {
+        GeckoAddonManager.uninstall(addonId)
+    }
+
+    fun updateAllGeckoAddons() {
+        val geckoAdapter = engine as? GeckoEngineAdapter
+        if (geckoAdapter == null) {
+            showMessage("Switch engine to GeckoView (Firefox) in Settings to update add-ons.")
+            return
+        }
+        geckoAdapter.ensureAddonRuntimeReady()
+        GeckoAddonManager.updateAllAddons()
+    }
+
+    fun respondToGeckoInstallPrompt(allow: Boolean, allowPrivateBrowsing: Boolean) {
+        GeckoAddonManager.respondToInstallPrompt(allow, allowPrivateBrowsing)
+    }
+
+    fun dismissGeckoInstallPrompt() {
+        GeckoAddonManager.dismissInstallPrompt()
+    }
+
+    fun openOfficialAmoStore() {
+        openUrlOrSearch(AmoStoreClient.OFFICIAL_AMO_ANDROID_STORE_URL, openInNewTab = true)
+    }
+
+    fun openGeckoAddonPopup(addonId: String) {
+        val geckoAdapter = engine as? GeckoEngineAdapter
+        if (geckoAdapter == null) {
+            showMessage("Switch engine to GeckoView (Firefox) in Settings to open add-on popups.")
+            return
+        }
+        geckoAdapter.ensureAddonRuntimeReady()
+        GeckoAddonManager.openExtensionPopup(addonId)
+    }
+
+    fun closeGeckoAddonPopup() {
+        GeckoAddonManager.closeActivePopup()
+    }
+
+    fun openGeckoAddonPage(url: String) {
+        if (url.isNotBlank()) {
+            openUrlOrSearch(url, openInNewTab = true)
         }
     }
 

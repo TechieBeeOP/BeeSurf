@@ -115,7 +115,10 @@ data class PendingExternalAppPrompt(
     val launchIntent: Intent
 )
 
+data class PendingPopupPrompt(val url: String, val isPrivate: Boolean)
+
 interface BrowserEngineCallbacks {
+    fun onPopupConfirmRequested(url: String, isPrivate: Boolean) {}
     fun onTabStateUpdated(state: TabRenderState)
     fun onPageCommittedHistory(tabId: String, isPrivate: Boolean, url: String, title: String)
     fun onAdBlocked(tabId: String, ruleId: Long, host: String)
