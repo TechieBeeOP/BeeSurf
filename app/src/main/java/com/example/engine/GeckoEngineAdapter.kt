@@ -198,7 +198,10 @@ class GeckoEngineAdapter(
 
             // window.open / target=_blank / popup: open as a new BeeSurf tab and deny the raw popup
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
-                callbacks.onOpenInNewTabRequested(uri, isPrivate)
+                // Script-only targets (javascript:) are not pages; ignore them
+                if (!uri.startsWith("javascript:", ignoreCase = true)) {
+                    callbacks.onPopupConfirmRequested(uri, isPrivate)
+                }
                 return null
             }
         })
