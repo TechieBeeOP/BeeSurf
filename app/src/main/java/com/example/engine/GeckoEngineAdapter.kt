@@ -38,6 +38,10 @@ class GeckoEngineAdapter(
         val isPrivate: Boolean
     )
 
+    init {
+        statusListener = { message -> callbacks.onEngineNotice(message) }
+    }
+
     private val tabs = ConcurrentHashMap<String, TabHandle>()
     private val insets = ConcurrentHashMap<String, Pair<Int, Int>>()
     private var policy: EngineRuntimePolicy = EngineRuntimePolicy()
@@ -307,6 +311,10 @@ class GeckoEngineAdapter(
         @Volatile
         private var sRuntime: GeckoRuntime? = null
 
+        /** Shows install status inside the app (no Logcat needed). Set by the latest adapter instance. */
+        @Volatile
+        private var statusListener: ((String) -> Unit)? = null
+
         private const val UBO_XPI_URL = "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi"
 
         /** GeckoRuntime can only be created once per process. */
@@ -320,15 +328,19 @@ class GeckoEngineAdapter(
         }
 
         /**
-         * Installs uBlock Origin from AMO once per runtime. Failure is logged and browsing continues.
+         * Installs uBlock Origin from AMO once per runtime. The extension is allowed in private
+         * tabs so blocking applies everywhere. Failure is logged and browsing continues without it.
          */
         private fun installUblockOrigin(runtime: GeckoRuntime) {
             runtime.webExtensionController.install(UBO_XPI_URL).accept(
                 { extension ->
+                    extension?.setAllowedInPrivateBrowsing(true)
                     android.util.Log.i("GeckoEngine", "uBlock Origin installed: ${extension?.id}")
+                    statusListener?.invoke("uBlock Origin is active")
                 },
                 { error ->
                     android.util.Log.w("GeckoEngine", "uBlock Origin install failed", error)
+                    statusListener?.invoke("uBlock Origin not loaded: ${error?.message ?: "unknown error"}")
                 }
             )
         }
