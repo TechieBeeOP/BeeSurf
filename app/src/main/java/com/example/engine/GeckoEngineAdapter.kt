@@ -270,7 +270,7 @@ class GeckoEngineAdapter(
         }
 
         val fromTitle = pageTitle
-            .split('|', '-', '\u2013', '\u2014')
+            .split('|', '-', '–', '—')
             .first()
             .trim()
             .takeIf { it.isNotBlank() && !it.equals("New Tab", ignoreCase = true) }
@@ -278,8 +278,8 @@ class GeckoEngineAdapter(
         val fromToken = decodePackageToken(lastSegment)
 
         val base = (fromTitle ?: fromToken ?: URLUtil.guessFileName(url, null, null).substringBeforeLast('.'))
-            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
-            .replace(Regex("\\s+"), " ")
+            .replace(Regex("[\\/:*?"<>|]"), "_")
+            .replace(Regex("\s+"), " ")
             .take(80)
             .ifBlank { "download" }
 
@@ -291,7 +291,7 @@ class GeckoEngineAdapter(
         if (token.length < 8) return null
         return try {
             val decoded = String(android.util.Base64.decode(token, android.util.Base64.DEFAULT), Charsets.UTF_8)
-            if (Regex("^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$").matches(decoded)) decoded else null
+            if (Regex("^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$").matches(decoded)) decoded else null
         } catch (_: Exception) {
             null
         }
@@ -328,15 +328,29 @@ class GeckoEngineAdapter(
         }
 
         /**
-         * Installs uBlock Origin from AMO once per runtime. The extension is allowed in private
-         * tabs so blocking applies everywhere. Failure is logged and browsing continues without it.
+         * Installs uBlock Origin from AMO once per runtime and enables it in private browsing.
+         * Failure is logged and browsing continues.
          */
         private fun installUblockOrigin(runtime: GeckoRuntime) {
             runtime.webExtensionController.install(UBO_XPI_URL).accept(
                 { extension ->
-                    extension?.setAllowedInPrivateBrowsing(true)
-                    android.util.Log.i("GeckoEngine", "uBlock Origin installed: ${extension?.id}")
-                    statusListener?.invoke("uBlock Origin is active")
+                    if (extension != null) {
+                        runtime.webExtensionController
+                            .setAllowedInPrivateBrowsing(extension, true)
+                            .accept(
+                                {
+                                    android.util.Log.i("GeckoEngine", "uBlock Origin installed (private browsing enabled): ${extension.id}")
+                                    statusListener?.invoke("uBlock Origin is active")
+                                },
+                                { error ->
+                                    android.util.Log.w("GeckoEngine", "uBlock Origin private browsing enable failed", error)
+                                    statusListener?.invoke("uBlock Origin is active (normal mode)")
+                                }
+                            )
+                    } else {
+                        android.util.Log.i("GeckoEngine", "uBlock Origin installed: null")
+                        statusListener?.invoke("uBlock Origin is active")
+                    }
                 },
                 { error ->
                     android.util.Log.w("GeckoEngine", "uBlock Origin install failed", error)
@@ -345,4 +359,4 @@ class GeckoEngineAdapter(
             )
         }
     }
-}
+                           }
