@@ -122,6 +122,7 @@ data class BeeSurfUiState(
     val isAppsDrawerOpen: Boolean = false,
     val isAiAssistantOpen: Boolean = false,
     val isVideoGrabberPopupOpen: Boolean = false,
+    val isFindInPageOpen: Boolean = false,
     val convertTsToMp4: Boolean = true,
     val isProfileSheetOpen: Boolean = false,
     val isSiteSecurityOpen: Boolean = false,
@@ -730,6 +731,21 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
 
     fun getOrCreateActiveTabView(tabId: String, isPrivate: Boolean, initialUrl: String?): View {
         return engine.getOrCreateTabView(tabId, isPrivate, initialUrl)
+    }
+
+    fun openFindInPage() {
+        _uiState.update { it.copy(isFindInPageOpen = true) }
+    }
+
+    fun closeFindInPage() {
+        _uiState.update { it.copy(isFindInPageOpen = false) }
+        val id = _uiState.value.activeTabId
+        if (id.isNotBlank()) engine.clearFindInPage(id)
+    }
+
+    fun findInActiveTab(query: String, forward: Boolean) {
+        val id = _uiState.value.activeTabId
+        if (id.isNotBlank()) engine.findInPage(id, query, forward)
     }
 
     fun goBackInActiveTab() {
