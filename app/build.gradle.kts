@@ -10,7 +10,8 @@ plugins {
 
 android {
   namespace = "com.example"
-  compileSdk { version = release(36) { minorApiLevel = 1 } }
+  // GeckoView 162 requires compileSdk 37 or later (AAR metadata check)
+  compileSdk { version = release(37) }
 
   defaultConfig {
     applicationId = "com.aistudio.beesurf.fhuxwg"
