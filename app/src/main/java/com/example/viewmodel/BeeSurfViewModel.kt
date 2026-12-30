@@ -33,6 +33,7 @@ import com.example.engine.EngineRuntimePolicy
 import com.example.engine.GeckoEngineAdapter
 import com.example.engine.ExternalAppLinkHelper
 import com.example.engine.PendingExternalAppPrompt
+import com.example.engine.PendingPopupPrompt
 import com.example.engine.PopupWebViewState
 import com.example.engine.TabRenderState
 import com.example.engine.UrlResolver
@@ -136,7 +137,8 @@ data class BeeSurfUiState(
     val totalSessionBlocked: Int = 0,
     val isBrowserChromeVisible: Boolean = true,
     val longPressTarget: WebLongPressTarget? = null,
-    val pendingExternalAppPrompt: PendingExternalAppPrompt? = null
+    val pendingExternalAppPrompt: PendingExternalAppPrompt? = null,
+    val pendingPopup: PendingPopupPrompt? = null
 )
 
 class BeeSurfViewModel(application: Application) : AndroidViewModel(application) {
@@ -298,6 +300,10 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
 
         override fun onExternalAppPromptRequested(prompt: PendingExternalAppPrompt) {
             _uiState.update { it.copy(pendingExternalAppPrompt = prompt) }
+        }
+
+        override fun onPopupConfirmRequested(url: String, isPrivate: Boolean) {
+            _uiState.update { it.copy(pendingPopup = PendingPopupPrompt(url, isPrivate)) }
         }
 
         override fun onOpenInNewTabRequested(url: String, isPrivate: Boolean) {
@@ -652,6 +658,16 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
     }
 
     // --- Browsing & Tabs ---
+
+    fun confirmPendingPopup() {
+        val prompt = _uiState.value.pendingPopup ?: return
+        _uiState.update { it.copy(pendingPopup = null) }
+        openUrlOrSearch(prompt.url, openInNewTab = true, isPrivate = prompt.isPrivate)
+    }
+
+    fun dismissPendingPopup() {
+        _uiState.update { it.copy(pendingPopup = null) }
+    }
 
     fun openUrlOrSearch(rawInput: String, openInNewTab: Boolean = false, isPrivate: Boolean = false) {
         val prefs = preferences.value
