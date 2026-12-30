@@ -3,6 +3,7 @@ package com.example.engine
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
+import android.net.Uri
 import android.webkit.URLUtil
 import android.widget.FrameLayout
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -214,8 +215,8 @@ class GeckoEngineAdapter(
             // Responses Gecko cannot display (files, archives, video downloads) arrive here
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
                 val url = response.uri
-                val fileName = URLUtil.guessFileName(url, null, null)
-                callbacks.onDownloadRequested(url, fileName, "application/octet-stream")
+                val fileName = buildDownloadName(url, _tabStates.value[tabId]?.title.orEmpty())
+                callbacks.onDownloadRequested(url, fileName, mimeForName(fileName))
             }
         })
     }
@@ -226,6 +227,57 @@ class GeckoEngineAdapter(
             current + (tabId to transform(old))
         }
         _tabStates.value[tabId]?.let { callbacks.onTabStateUpdated(it) }
+    }
+
+    /**
+     * Builds a readable file name. Many download endpoints (for example APK mirrors) put an opaque
+     * or Base64 token in the URL path, so the raw segment is not usable as a name.
+     * Order: page title -> Base64-decoded package name -> URL file name. Extension comes from the URL.
+     */
+    private fun buildDownloadName(url: String, pageTitle: String): String {
+        val lastSegment = Uri.parse(url).lastPathSegment.orEmpty()
+        val ext = when {
+            url.contains("/XAPK/", ignoreCase = true) -> "xapk"
+            lastSegment.substringAfterLast('.', "").isNotBlank() ->
+                lastSegment.substringAfterLast('.').lowercase()
+            url.contains("apk", ignoreCase = true) -> "apk"
+            else -> "bin"
+        }
+
+        val fromTitle = pageTitle
+            .split('|', '-', '\u2013', '\u2014')
+            .first()
+            .trim()
+            .takeIf { it.isNotBlank() && !it.equals("New Tab", ignoreCase = true) }
+
+        val fromToken = decodePackageToken(lastSegment)
+
+        val base = (fromTitle ?: fromToken ?: URLUtil.guessFileName(url, null, null).substringBeforeLast('.'))
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            .replace(Regex("\\s+"), " ")
+            .take(80)
+            .ifBlank { "download" }
+
+        return "$base.$ext"
+    }
+
+    /** Returns the decoded text if the token is Base64 of a Java-style package name, else null. */
+    private fun decodePackageToken(token: String): String? {
+        if (token.length < 8) return null
+        return try {
+            val decoded = String(android.util.Base64.decode(token, android.util.Base64.DEFAULT), Charsets.UTF_8)
+            if (Regex("^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$").matches(decoded)) decoded else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun mimeForName(fileName: String): String = when (fileName.substringAfterLast('.', "").lowercase()) {
+        "apk" -> "application/vnd.android.package-archive"
+        "xapk" -> "application/octet-stream"
+        "mp4" -> "video/mp4"
+        "zip" -> "application/zip"
+        else -> "application/octet-stream"
     }
 
     companion object {
