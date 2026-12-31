@@ -29,14 +29,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -75,6 +73,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.SubcomposeAsyncImage
 import com.example.R
 import com.example.ui.glass.SolarIconKind
 import com.example.ui.glass.SolarLineDuotoneIcon
@@ -547,11 +546,11 @@ fun Web3WalletScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(if (activeNetwork.isTestnet) BadgeAmberBg else StatusSecureGreen)
+                                CryptoLogoBadge(
+                                    logoUrl = networkLogoUrl(activeNetwork.id),
+                                    fallbackSymbol = activeNetwork.symbol,
+                                    accentColor = if (activeNetwork.isTestnet) BadgeAmberBg else palette.accent,
+                                    size = 18.dp
                                 )
                                 Text(
                                     text = activeNetwork.name,
@@ -716,10 +715,10 @@ fun Web3WalletScreen(
                                 modifier = Modifier.testTag("wallet_send_button"),
                                 icon = {
                                     Icon(
-                                        Icons.Rounded.ArrowUpward,
+                                        Icons.Rounded.Send,
                                         contentDescription = "Send",
                                         tint = Color.White,
-                                        modifier = Modifier.size(22.dp)
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 },
                                 onClick = {
@@ -735,11 +734,11 @@ fun Web3WalletScreen(
                                 isPrimary = false,
                                 modifier = Modifier.testTag("wallet_receive_button"),
                                 icon = {
-                                    Icon(
-                                        Icons.Rounded.ArrowDownward,
-                                        contentDescription = "Receive",
+                                    SolarLineDuotoneIcon(
+                                        kind = SolarIconKind.DOWNLOADS,
                                         tint = palette.primaryText,
-                                        modifier = Modifier.size(22.dp)
+                                        contentDescription = "Receive",
+                                        size = 21.dp
                                     )
                                 },
                                 onClick = { showReceiveModal = true }
@@ -770,11 +769,11 @@ fun Web3WalletScreen(
                                 isPrimary = false,
                                 modifier = Modifier.testTag("wallet_explorer_button"),
                                 icon = {
-                                    Icon(
-                                        Icons.Rounded.OpenInNew,
-                                        contentDescription = "Explorer",
+                                    SolarLineDuotoneIcon(
+                                        kind = SolarIconKind.OPEN_EXTERNAL,
                                         tint = palette.primaryText,
-                                        modifier = Modifier.size(20.dp)
+                                        contentDescription = "Explorer",
+                                        size = 20.dp
                                     )
                                 },
                                 onClick = {
@@ -856,11 +855,11 @@ fun Web3WalletScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(6.dp)
-                                                    .clip(CircleShape)
-                                                    .background(if (net.isTestnet) BadgeAmberBg else StatusSecureGreen)
+                                            CryptoLogoBadge(
+                                                logoUrl = networkLogoUrl(net.id),
+                                                fallbackSymbol = net.symbol,
+                                                accentColor = if (net.isTestnet) BadgeAmberBg else palette.accent,
+                                                size = 18.dp
                                             )
                                             Text(
                                                 text = net.symbol,
@@ -909,6 +908,7 @@ fun Web3WalletScreen(
                                         }
                                         TokenListRow(
                                             token = token,
+                                            networkId = activeNetwork.id,
                                             palette = palette,
                                             onTapToSend = {
                                                 onClearSendTxState()
@@ -1055,22 +1055,12 @@ fun Web3WalletScreen(
                                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                                 modifier = Modifier.weight(1f)
                                             ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(38.dp)
-                                                        .clip(CircleShape)
-                                                        .background(palette.accent.copy(alpha = if (palette.isDark) 0.22f else 0.14f)),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Text(
-                                                        text = net.symbol.take(4),
-                                                        style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontWeight = FontWeight.Bold,
-                                                            fontSize = 10.sp
-                                                        ),
-                                                        color = palette.accent
-                                                    )
-                                                }
+                                                CryptoLogoBadge(
+                                                    logoUrl = networkLogoUrl(net.id),
+                                                    fallbackSymbol = net.symbol,
+                                                    accentColor = palette.accent,
+                                                    size = 38.dp
+                                                )
                                                 Column {
                                                     Text(
                                                         text = net.name,
@@ -1369,6 +1359,7 @@ private fun WalletCircleActionButton(
 @Composable
 private fun TokenListRow(
     token: WalletTokenAsset,
+    networkId: String,
     palette: WalletGlassPalette,
     onTapToSend: () -> Unit,
     onDeleteCustom: (() -> Unit)?
@@ -1393,22 +1384,12 @@ private fun TokenListRow(
             .padding(horizontal = 18.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(avatarColor.copy(alpha = if (palette.isDark) 0.22f else 0.14f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = token.symbol.take(4).uppercase(),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 11.sp
-                ),
-                color = if (palette.isDark) avatarColor.copy(alpha = 0.95f) else avatarColor
-            )
-        }
+        CryptoLogoBadge(
+            logoUrl = tokenLogoUrl(token, networkId),
+            fallbackSymbol = token.symbol,
+            accentColor = avatarColor,
+            size = 42.dp
+        )
 
         Spacer(modifier = Modifier.width(12.dp))
 
@@ -1662,4 +1643,97 @@ private fun WalletUnlockCard(
             }
         }
     }
+}
+
+private const val TW_ASSETS_BASE = "https://raw.githubusercontent.com/trustwallet/assets/master/blockchains"
+
+private fun trustWalletChainSlug(networkId: String): String = when (networkId) {
+    "eip155:1", "eip155:11155111" -> "ethereum"
+    "eip155:56" -> "smartchain"
+    "eip155:137" -> "polygon"
+    "eip155:42161" -> "arbitrum"
+    "eip155:8453" -> "base"
+    "solana:mainnet", "solana:devnet" -> "solana"
+    else -> "ethereum"
+}
+
+private fun networkLogoUrl(networkId: String): String {
+    val slug = trustWalletChainSlug(networkId)
+    return "$TW_ASSETS_BASE/$slug/info/logo.png"
+}
+
+private fun tokenLogoUrl(token: WalletTokenAsset, networkId: String): String {
+    if (token.isNative) {
+        return networkLogoUrl(networkId)
+    }
+    return when (token.symbol.uppercase()) {
+        "ETH", "SEPOLIAETH" -> "$TW_ASSETS_BASE/ethereum/info/logo.png"
+        "BNB" -> "$TW_ASSETS_BASE/smartchain/info/logo.png"
+        "POL", "MATIC" -> "$TW_ASSETS_BASE/polygon/info/logo.png"
+        "ARB" -> "$TW_ASSETS_BASE/arbitrum/info/logo.png"
+        "SOL" -> "$TW_ASSETS_BASE/solana/info/logo.png"
+        "USDT" -> "$TW_ASSETS_BASE/ethereum/assets/0xdAC17F958D2ee523a2206206994597C13D831ec7/logo.png"
+        "USDC" -> "$TW_ASSETS_BASE/ethereum/assets/0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48/logo.png"
+        "WETH" -> "$TW_ASSETS_BASE/ethereum/assets/0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2/logo.png"
+        "WBNB" -> "$TW_ASSETS_BASE/smartchain/assets/0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c/logo.png"
+        "WPOL", "WMATIC" -> "$TW_ASSETS_BASE/polygon/assets/0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270/logo.png"
+        "WBTC" -> "$TW_ASSETS_BASE/ethereum/assets/0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599/logo.png"
+        "DAI" -> "$TW_ASSETS_BASE/ethereum/assets/0x6B175474E89094C44Da98b954EedeAC495271d0F/logo.png"
+        "LINK" -> "$TW_ASSETS_BASE/ethereum/assets/0x514910771AF9Ca656af840dff83E8264EcF986CA/logo.png"
+        "UNI" -> "$TW_ASSETS_BASE/ethereum/assets/0x1f9840a85d5aF5bf1D1762F925BDADdC4201F984/logo.png"
+        "AAVE" -> "$TW_ASSETS_BASE/ethereum/assets/0x7Fc66500c84A76Ad7e9c93437bFc5Ac33E2DDaE9/logo.png"
+        "CAKE" -> "$TW_ASSETS_BASE/smartchain/assets/0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82/logo.png"
+        "LDO" -> "$TW_ASSETS_BASE/ethereum/assets/0x5A98FcBEA516Cf06857215779Fd812CA3beF1B32/logo.png"
+        "SHIB" -> "$TW_ASSETS_BASE/ethereum/assets/0x95aD61b0a150d79219dCF64E1E6Cc01f0B64C4cE/logo.png"
+        "PEPE" -> "$TW_ASSETS_BASE/ethereum/assets/0x6982508145454Ce325dDbE47a25d4ec3d2311933/logo.png"
+        else -> {
+            val contract = token.contractAddress?.takeIf { it.isNotBlank() }
+            if (contract != null) {
+                val slug = trustWalletChainSlug(networkId)
+                "$TW_ASSETS_BASE/$slug/assets/$contract/logo.png"
+            } else {
+                networkLogoUrl(networkId)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CryptoLogoBadge(
+    logoUrl: String,
+    fallbackSymbol: String,
+    accentColor: Color,
+    size: androidx.compose.ui.unit.Dp
+) {
+    val fallbackContent: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(accentColor.copy(alpha = 0.20f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = fallbackSymbol.take(3).uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = (size.value * 0.28f).coerceIn(7f, 12f).sp
+                ),
+                color = accentColor,
+                maxLines = 1
+            )
+        }
+    }
+
+    SubcomposeAsyncImage(
+        model = logoUrl,
+        contentDescription = fallbackSymbol,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.88f)),
+        loading = { fallbackContent() },
+        error = { fallbackContent() }
+    )
 }
