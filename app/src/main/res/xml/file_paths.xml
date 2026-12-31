@@ -3,4 +3,5 @@
     <files-path name="beesurf_downloads" path="downloads/" />
     <cache-path name="beesurf_cache" path="/" />
     <external-files-path name="external_downloads" path="Download/" />
+    <external-path name="public_downloads" path="Download/" />
 </paths>

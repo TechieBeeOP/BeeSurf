@@ -264,7 +264,6 @@ fun BrowserScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .then(if (hazeState != null) Modifier.hazeSource(hazeState) else Modifier)
-                .adaptiveBackdropBlur(if (isBlurredOverlayActive) 6.dp else 0.dp)
         ) {
             if (activeTab != null) {
                 key(activeTab.id) {

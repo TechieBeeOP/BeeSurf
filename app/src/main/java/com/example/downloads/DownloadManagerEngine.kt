@@ -936,14 +936,63 @@ class DownloadManagerEngine(
         return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     }
 
+    private fun resolveOpenMimeType(entity: DownloadEntity): String {
+        val ext = entity.fileName.substringAfterLast('.', "").lowercase()
+        val fromExt = when (ext) {
+            "apk" -> "application/vnd.android.package-archive"
+            "xapk" -> "application/octet-stream"
+            "mp4", "m4v" -> "video/mp4"
+            "mkv" -> "video/x-matroska"
+            "webm" -> "video/webm"
+            "mov" -> "video/quicktime"
+            "avi" -> "video/x-msvideo"
+            "mp3" -> "audio/mpeg"
+            "m4a" -> "audio/mp4"
+            "wav" -> "audio/wav"
+            "ogg" -> "audio/ogg"
+            "flac" -> "audio/flac"
+            "pdf" -> "application/pdf"
+            "zip" -> "application/zip"
+            "rar" -> "application/x-rar-compressed"
+            "7z" -> "application/x-7z-compressed"
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            "txt", "log", "json" -> "text/plain"
+            else -> null
+        }
+        val raw = entity.mimeType.trim()
+        return fromExt ?: raw.takeIf { it.isNotBlank() && !it.equals("application/octet-stream", ignoreCase = true) } ?: "*/*"
+    }
+
     fun openDownloadedFile(entity: DownloadEntity): Boolean {
         return try {
             val uri = resolveShareableUri(entity) ?: return false
+            val mime = resolveOpenMimeType(entity)
+            val isApk = mime == "application/vnd.android.package-archive" || entity.fileName.endsWith(".apk", ignoreCase = true)
+            if (isApk && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                if (!context.packageManager.canRequestPackageInstalls()) {
+                    val permIntent = Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${context.packageName}")
+                    ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                    context.startActivity(permIntent)
+                    return true
+                }
+            }
             val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, entity.mimeType.ifBlank { "*/*" })
+                setDataAndType(uri, mime)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(intent)
+            if (isApk) {
+                context.startActivity(intent)
+            } else {
+                val chooser = Intent.createChooser(intent, "Open ${entity.fileName}").apply {
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(chooser)
+            }
             true
         } catch (_: Exception) {
             false
