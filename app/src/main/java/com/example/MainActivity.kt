@@ -580,7 +580,9 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                         onUpdatePartsPerFile = viewModel::updateDownloadPartsPerFile,
                         onToggleSpeedLimit = viewModel::updateSpeedLimitEnabled,
                         onUpdateSpeedLimitKb = viewModel::updateSpeedLimitKbPerSec,
-                        onToggleApplySpeedLimitToAll = viewModel::updateApplySpeedLimitToAll
+                        onToggleApplySpeedLimitToAll = viewModel::updateApplySpeedLimitToAll,
+                        onOpenAdBlocker = { viewModel.navigateTo(AppScreen.AD_BLOCKER) },
+                        onOpenVideoGrabber = { viewModel.navigateTo(AppScreen.VIDEO_GRABBER) }
                     )
                     }
                 }
@@ -621,7 +623,8 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                         onBack = { viewModel.navigateBack() },
                         onOpenUrl = { viewModel.openUrlOrSearch(it) },
                         onAddBookmark = viewModel::addBookmark,
-                        onDeleteBookmark = viewModel::deleteBookmark
+                        onDeleteBookmark = viewModel::deleteBookmark,
+                        preferences = preferences
                     )
                 }
 
@@ -631,7 +634,8 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                         onBack = { viewModel.navigateBack() },
                         onOpenUrl = { viewModel.openUrlOrSearch(it) },
                         onDeleteItem = viewModel::deleteHistoryItem,
-                        onClearAll = viewModel::clearHistory
+                        onClearAll = viewModel::clearHistory,
+                        preferences = preferences
                     )
                 }
 

@@ -24,6 +24,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontWeight
+import com.example.ui.home.HomeWallpaperBackdrop
+import com.example.ui.theme.LocalHazeState
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.AlertDialog
@@ -98,6 +107,7 @@ fun BookmarksScreen(
     onOpenUrl: (String) -> Unit,
     onAddBookmark: (String, String, String) -> Unit,
     onDeleteBookmark: (Long) -> Unit,
+    preferences: UserPreferences = UserPreferences(),
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -108,8 +118,17 @@ fun BookmarksScreen(
         if (query.isBlank()) bookmarks
         else bookmarks.filter { it.title.contains(query, true) || it.url.contains(query, true) }
     }
+    val localHazeState = remember { HazeState() }
+    val glassStyle = LocalGlassStyle.current
+    val headerTint = if (glassStyle.isDark) Color.White else Color(0xFF0F172A)
 
+    CompositionLocalProvider(LocalHazeState provides localHazeState) {
     Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        HomeWallpaperBackdrop(
+            preferences = preferences,
+            blurBoost = 12.dp,
+            modifier = Modifier.fillMaxSize().hazeSource(localHazeState)
+        )
         LazyColumn(
             modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -117,48 +136,87 @@ fun BookmarksScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "bm_header") {
-                Row(
+                LiquidGlassSurface(
                     modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                    shape = RoundedCornerShape(22.dp),
+                    tone = GlassTone.FROSTED_DARK
                 ) {
-                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                        SolarLineDuotoneIcon(
-                            kind = SolarIconKind.BACK,
-                            tint = MaterialTheme.colorScheme.onBackground,
-                            contentDescription = stringResource(R.string.cd_navigate_back),
-                            size = 24.dp
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
+                            SolarLineDuotoneIcon(
+                                kind = SolarIconKind.BACK,
+                                tint = headerTint,
+                                contentDescription = stringResource(R.string.cd_navigate_back),
+                                size = 22.dp
+                            )
+                        }
+                        GlassSquircleIconTile(
+                            icon = SolarIconKind.BOOKMARKS,
+                            tintColor = Color(0xFFFB7185),
+                            lightModeIconColor = Color(0xFFBE123C),
+                            contentDescription = null,
+                            size = 38.dp,
+                            iconSize = 18.dp,
+                            cornerRadius = 12.dp
                         )
-                    }
-                    GlassSquircleIconTile(
-                        icon = SolarIconKind.BOOKMARKS,
-                        tintColor = Color(0xFFFB7185),
-                        lightModeIconColor = Color(0xFFBE123C),
-                        contentDescription = null,
-                        size = 40.dp,
-                        iconSize = 20.dp,
-                        cornerRadius = 13.dp
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text("Bookmarks", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { showAddDialog = true }, modifier = Modifier.testTag("bookmarks_add_button")) {
-                        SolarLineDuotoneIcon(
-                            kind = SolarIconKind.NEW_TAB,
-                            tint = MaterialTheme.colorScheme.onBackground,
-                            contentDescription = "Add bookmark",
-                            size = 22.dp
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            "Bookmarks",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = headerTint,
+                            modifier = Modifier.weight(1f)
                         )
+                        IconButton(onClick = { showAddDialog = true }, modifier = Modifier.testTag("bookmarks_add_button")) {
+                            SolarLineDuotoneIcon(
+                                kind = SolarIconKind.NEW_TAB,
+                                tint = headerTint,
+                                contentDescription = "Add bookmark",
+                                size = 22.dp
+                            )
+                        }
                     }
                 }
             }
 
             item(key = "bm_search") {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = { Text("Filter bookmarks") },
-                    singleLine = true,
-                    modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth()
-                )
+                LiquidGlassSurface(
+                    modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth().height(50.dp),
+                    shape = RoundedCornerShape(25.dp),
+                    tone = GlassTone.FROSTED_DARK
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = headerTint.copy(alpha = 0.7f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (query.isEmpty()) {
+                                Text(
+                                    "Filter bookmarks",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = headerTint.copy(alpha = 0.6f)
+                                )
+                            }
+                            BasicTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = headerTint),
+                                cursorBrush = SolidColor(glassStyle.accentColor),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
             }
 
             if (filtered.isEmpty()) {
@@ -215,6 +273,7 @@ fun BookmarksScreen(
             }
         }
     }
+    }
 
     if (showAddDialog) {
         var title by remember { mutableStateOf("") }
@@ -250,6 +309,7 @@ fun HistoryScreen(
     onOpenUrl: (String) -> Unit,
     onDeleteItem: (Long) -> Unit,
     onClearAll: () -> Unit,
+    preferences: UserPreferences = UserPreferences(),
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -260,8 +320,17 @@ fun HistoryScreen(
         else history.filter { it.title.contains(query, true) || it.url.contains(query, true) }
     }
     val formatter = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
+    val localHazeState = remember { HazeState() }
+    val glassStyle = LocalGlassStyle.current
+    val headerTint = if (glassStyle.isDark) Color.White else Color(0xFF0F172A)
 
+    CompositionLocalProvider(LocalHazeState provides localHazeState) {
     Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        HomeWallpaperBackdrop(
+            preferences = preferences,
+            blurBoost = 12.dp,
+            modifier = Modifier.fillMaxSize().hazeSource(localHazeState)
+        )
         LazyColumn(
             modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -269,45 +338,84 @@ fun HistoryScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "hist_header") {
-                Row(
+                LiquidGlassSurface(
                     modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                    shape = RoundedCornerShape(22.dp),
+                    tone = GlassTone.FROSTED_DARK
                 ) {
-                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                        SolarLineDuotoneIcon(
-                            kind = SolarIconKind.BACK,
-                            tint = MaterialTheme.colorScheme.onBackground,
-                            contentDescription = stringResource(R.string.cd_navigate_back),
-                            size = 24.dp
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
+                            SolarLineDuotoneIcon(
+                                kind = SolarIconKind.BACK,
+                                tint = headerTint,
+                                contentDescription = stringResource(R.string.cd_navigate_back),
+                                size = 22.dp
+                            )
+                        }
+                        GlassSquircleIconTile(
+                            icon = SolarIconKind.HISTORY,
+                            tintColor = BadgeRoseBg,
+                            lightModeIconColor = BadgeRoseFg,
+                            contentDescription = null,
+                            size = 38.dp,
+                            iconSize = 18.dp,
+                            cornerRadius = 12.dp
                         )
-                    }
-                    GlassSquircleIconTile(
-                        icon = SolarIconKind.HISTORY,
-                        tintColor = BadgeRoseBg,
-                        lightModeIconColor = BadgeRoseFg,
-                        contentDescription = null,
-                        size = 40.dp,
-                        iconSize = 20.dp,
-                        cornerRadius = 13.dp
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text("History", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    if (history.isNotEmpty()) {
-                        TextButton(onClick = onClearAll, modifier = Modifier.testTag("history_clear_all")) {
-                            Text("Clear All", color = StatusDangerRed)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            "History",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = headerTint,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (history.isNotEmpty()) {
+                            TextButton(onClick = onClearAll, modifier = Modifier.testTag("history_clear_all")) {
+                                Text("Clear All", color = StatusDangerRed, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }
             }
 
             item(key = "hist_search") {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = { Text("Search browsing history") },
-                    singleLine = true,
-                    modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth()
-                )
+                LiquidGlassSurface(
+                    modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth().height(50.dp),
+                    shape = RoundedCornerShape(25.dp),
+                    tone = GlassTone.FROSTED_DARK
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = headerTint.copy(alpha = 0.7f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (query.isEmpty()) {
+                                Text(
+                                    "Search browsing history",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = headerTint.copy(alpha = 0.6f)
+                                )
+                            }
+                            BasicTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = headerTint),
+                                cursorBrush = SolidColor(glassStyle.accentColor),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
             }
 
             if (filtered.isEmpty()) {
@@ -356,6 +464,7 @@ fun HistoryScreen(
                 }
             }
         }
+    }
     }
 }
 

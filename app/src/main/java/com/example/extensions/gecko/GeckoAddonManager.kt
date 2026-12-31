@@ -12,6 +12,7 @@ import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
 import java.io.File
@@ -283,7 +284,11 @@ object GeckoAddonManager {
         closeActivePopup()
 
         val name = extension.metaData.name?.takeIf { it.isNotBlank() } ?: extension.id
-        val session = GeckoSession()
+        val session = GeckoSession(
+            GeckoSessionSettings.Builder()
+                .usePrivateMode(false)
+                .build()
+        )
         session.setContentDelegate(object : GeckoSession.ContentDelegate {
             override fun onCloseRequest(s: GeckoSession) {
                 if (_activePopup.value?.session === s) {
@@ -303,8 +308,17 @@ object GeckoAddonManager {
                     _activePopup.value = cur.copy(popupUrl = url)
                 }
             }
+
+            override fun onNewSession(s: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
+                if (uri.isNotBlank() && !uri.startsWith("javascript:", ignoreCase = true)) {
+                    closeActivePopup()
+                    openTabListener?.invoke(uri)
+                }
+                return null
+            }
         })
         session.open(runtime)
+        runCatching { runtime.webExtensionController.setTabActive(session, true) }
         if (!initialUrl.isNullOrBlank()) {
             session.loadUri(initialUrl)
         }

@@ -1,6 +1,7 @@
 package com.example.ui.features
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,29 +26,29 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.extensions.gecko.GeckoAddonItem
-import com.example.ui.glass.GlassSquircleIconTile
-import com.example.ui.glass.SolarIconKind
-import com.example.ui.theme.BadgeOrangeBg
-import com.example.ui.theme.BadgeOrangeFg
+import com.example.ui.glass.GlassTone
+import com.example.ui.glass.LiquidGlassSurface
 import com.example.ui.theme.LocalGlassStyle
 import com.example.ui.theme.StatusSecureGreen
 
 /**
- * Compact Mises-style floating extension list dialog shown over the active webpage.
- * Tapping any extension immediately opens its live popup window (e.g. MetaMask, uBlock Origin).
+ * Compact Mises-style floating frosted-glass extension list dialog shown over the active webpage.
+ * Matches BeeSurf's Liquid Glass / Haze interface. Tapping any extension immediately opens its
+ * live popup window (e.g. MetaMask, uBlock Origin, SandVPN).
  */
 @Composable
 fun ExtensionsQuickPickerDialog(
@@ -59,6 +60,12 @@ fun ExtensionsQuickPickerDialog(
     onDismiss: () -> Unit
 ) {
     val glassStyle = LocalGlassStyle.current
+    val isDark = glassStyle.isDark
+    val primaryText = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+    val secondaryText = if (isDark) Color(0xFFE2E8F0).copy(alpha = 0.72f) else Color(0xFF334155).copy(alpha = 0.78f)
+    val dividerColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color(0xFF0F172A).copy(alpha = 0.10f)
+    val rowBg = if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.42f)
+    val rowBorder = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -68,27 +75,39 @@ fun ExtensionsQuickPickerDialog(
             dismissOnClickOutside = true
         )
     ) {
-        Surface(
+        LiquidGlassSurface(
             modifier = Modifier
-                .fillMaxWidth(0.9f)
+                .fillMaxWidth(0.90f)
                 .heightIn(max = 520.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 10.dp
+            shape = RoundedCornerShape(28.dp),
+            tone = GlassTone.FROSTED_DARK,
+            elevation = 16.dp,
+            borderWidth = 1.2.dp
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+            ) {
                 // Header
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 18.dp, end = 6.dp, top = 10.dp, bottom = 6.dp),
+                        .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Extensions",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        modifier = Modifier.weight(1f)
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Extensions",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = primaryText
+                        )
+                        Text(
+                            text = "Tap any add-on to open its popup",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = secondaryText
+                        )
+                    }
                     TextButton(onClick = {
                         onDismiss()
                         onOpenManageScreen()
@@ -96,36 +115,38 @@ fun ExtensionsQuickPickerDialog(
                         Icon(
                             imageVector = Icons.Rounded.Settings,
                             contentDescription = null,
+                            tint = glassStyle.accentColor,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Manage")
+                        Text("Manage", color = glassStyle.accentColor, fontWeight = FontWeight.SemiBold)
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close")
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = primaryText)
                     }
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                HorizontalDivider(color = dividerColor)
 
                 if (!isGeckoActive) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(22.dp),
+                            .padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = "Firefox extensions run on GeckoView engine.",
+                            text = "Firefox extensions run on the GeckoView engine.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = secondaryText
                         )
                         Button(
                             onClick = {
                                 onDismiss()
                                 onOpenManageScreen()
                             },
+                            shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = glassStyle.accentColor)
                         ) {
                             Text("Open Extensions Manager")
@@ -135,20 +156,21 @@ fun ExtensionsQuickPickerDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(22.dp),
+                            .padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
                             text = "No Firefox extensions installed yet.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = secondaryText
                         )
                         Button(
                             onClick = {
                                 onDismiss()
                                 onOpenAmoStore()
                             },
+                            shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = glassStyle.accentColor)
                         ) {
                             Text("Get Extensions (AMO)")
@@ -159,61 +181,68 @@ fun ExtensionsQuickPickerDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false)
-                            .padding(vertical = 6.dp)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(addons, key = { it.id }) { addon ->
+                            val badgeColors = extensionBadgeColors(addon.name, addon.id)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(rowBg)
+                                    .border(1.dp, rowBorder, RoundedCornerShape(18.dp))
                                     .clickable(enabled = addon.isEnabled) {
                                         onDismiss()
                                         onSelectAddon(addon)
                                     }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                GlassSquircleIconTile(
-                                    icon = SolarIconKind.EXTENSIONS,
-                                    tintColor = BadgeOrangeBg,
-                                    lightModeIconColor = BadgeOrangeFg,
-                                    contentDescription = null,
-                                    size = 38.dp,
-                                    iconSize = 18.dp,
-                                    cornerRadius = 11.dp
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(13.dp))
+                                        .background(Brush.linearGradient(badgeColors)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = addon.name.trim().take(2).uppercase().ifBlank { "EX" },
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White
+                                    )
+                                }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = addon.name,
-                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        color = if (addon.isEnabled) {
-                                            MaterialTheme.colorScheme.onSurface
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        }
+                                        color = if (addon.isEnabled) primaryText else secondaryText
                                     )
                                     Text(
-                                        text = if (addon.isEnabled) "Tap to open popup" else "Disabled in Settings",
+                                        text = if (addon.isEnabled) "v${addon.version} • Tap to open popup" else "Disabled in Manager",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (addon.isEnabled) StatusSecureGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (addon.isEnabled) StatusSecureGreen else secondaryText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 Box(
                                     modifier = Modifier
-                                        .size(8.dp)
+                                        .size(9.dp)
                                         .clip(CircleShape)
                                         .background(
                                             if (addon.isEnabled) StatusSecureGreen
-                                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                            else secondaryText.copy(alpha = 0.45f)
                                         )
                                 )
                             }
                         }
                     }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    HorizontalDivider(color = dividerColor)
 
                     Row(
                         modifier = Modifier
@@ -226,16 +255,47 @@ fun ExtensionsQuickPickerDialog(
                             onDismiss()
                             onOpenAmoStore()
                         }) {
-                            Text("+ Add from AMO Store")
+                            Text(
+                                text = "+ Add from AMO Store",
+                                color = glassStyle.accentColor,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
-                        Text(
-                            text = "${addons.count { it.isEnabled }} active",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(rowBg)
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = "${addons.count { it.isEnabled }} active",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = secondaryText
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+private fun extensionBadgeColors(name: String, id: String): List<Color> {
+    val key = "${name.lowercase()} ${id.lowercase()}"
+    return when {
+        "metamask" in key -> listOf(Color(0xFFF6851B), Color(0xFFE2761B))
+        "ublock" in key -> listOf(Color(0xFF991B1B), Color(0xFFDC2626))
+        "vpn" in key -> listOf(Color(0xFF1D4ED8), Color(0xFF38BDF8))
+        "adblock" in key -> listOf(Color(0xFF047857), Color(0xFF10B981))
+        "imagus" in key -> listOf(Color(0xFF7C3AED), Color(0xFFA855F7))
+        else -> {
+            val palettes = listOf(
+                listOf(Color(0xFF6366F1), Color(0xFF8B5CF6)),
+                listOf(Color(0xFF0284C7), Color(0xFF06B6D4)),
+                listOf(Color(0xFFEA580C), Color(0xFFF59E0B)),
+                listOf(Color(0xFFDB2777), Color(0xFFF43F5E))
+            )
+            palettes[kotlin.math.abs(key.hashCode()) % palettes.size]
         }
     }
 }

@@ -9,8 +9,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 
 /**
- * Forces the content below to always use the light palette:
- * white/light background with dark text, regardless of the app's dark/light theme.
+ * Forces the content below to always use the light frosted-glass palette:
+ * bright white/ice background with dark text, regardless of the app's dark/light theme.
  * Used for the Downloads screen.
  */
 @Composable
@@ -21,7 +21,7 @@ fun ForceLightTheme(content: @Composable () -> Unit) {
         onPrimary = Color.White,
         background = Color(0xFFEEF3FA),
         onBackground = Color(0xFF0F172A),
-        surface = Color.White,
+        surface = Color(0xFFFFFFFF),
         onSurface = Color(0xFF0F172A),
         surfaceVariant = Color(0xFFE6ECF5),
         onSurfaceVariant = Color(0xFF334155),

@@ -199,9 +199,17 @@ fun BrowserScreen(
     BackHandler(enabled = isEditingUrl) { stopEditing() }
     val swipeTab by rememberUpdatedState(onSwipeTab)
 
-    val topBarVisible = isChromeVisible || isEditingUrl || renderState?.isLoading == true
-    val effectiveTopInsetDp = if (topBarVisible) (if (pinnedExtensions.isNotEmpty() && !isEditingUrl) 94 else 62) else 0
-    val effectiveBottomInsetDp = if (isChromeVisible || isEditingUrl) 76 else 0
+    // Keep the top frosted-glass address bar visible while scrolling down so the webpage
+    // scrolls cleanly behind it; start content right below it when chrome is expanded/at top.
+    val topBarVisible = true
+    val effectiveTopInsetDp = if (isChromeVisible || isEditingUrl || renderState?.isLoading == true) {
+        if (pinnedExtensions.isNotEmpty() && !isEditingUrl) 94 else 62
+    } else {
+        0
+    }
+    // When the floating bottom bar is visible, reserve space so sticky bottom bars on shopping
+    // sites (Add to Cart / Buy Now) sit cleanly above it; when hidden on scroll down, use full height.
+    val effectiveBottomInsetDp = if (isChromeVisible || isEditingUrl) 78 else 0
 
     LaunchedEffect(activeTab?.id, effectiveTopInsetDp, effectiveBottomInsetDp) {
         onVisibleBarInsetsChanged(effectiveTopInsetDp, effectiveBottomInsetDp)

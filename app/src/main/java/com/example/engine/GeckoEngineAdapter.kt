@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoRuntimeSettings
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
@@ -59,11 +60,21 @@ class GeckoEngineAdapter(
 
     private val tabs = ConcurrentHashMap<String, TabHandle>()
     private val insets = ConcurrentHashMap<String, Pair<Int, Int>>()
+    private val lastScrollY = ConcurrentHashMap<String, Int>()
     private val inspectedMediaByTab = ConcurrentHashMap<String, MutableSet<String>>()
     private val emittedMediaByTab = ConcurrentHashMap<String, MutableSet<String>>()
     private val mediaScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile
     private var lastActiveTabId: String = ""
+    private fun markTabActive(tabId: String) {
+        val prev = lastActiveTabId
+        lastActiveTabId = tabId
+        val rt = sRuntime ?: return
+        if (prev.isNotBlank() && prev != tabId) {
+            tabs[prev]?.session?.let { runCatching { rt.webExtensionController.setTabActive(it, false) } }
+        }
+        tabs[tabId]?.session?.let { runCatching { rt.webExtensionController.setTabActive(it, true) } }
+    }
     private var policy: EngineRuntimePolicy = EngineRuntimePolicy()
     private val density: Float = context.resources.displayMetrics.density
 
@@ -119,7 +130,7 @@ class GeckoEngineAdapter(
 
     override fun getOrCreateTabView(tabId: String, isPrivate: Boolean, initialUrl: String?): View {
         tabs[tabId]?.let {
-            lastActiveTabId = tabId
+            markTabActive(tabId)
             if (!it.session.isOpen) recoverSession(tabId)
             return it.container
         }
@@ -149,7 +160,7 @@ class GeckoEngineAdapter(
         view.setSession(session)
 
         tabs[tabId] = TabHandle(session, view, container, isPrivate)
-        lastActiveTabId = tabId
+        markTabActive(tabId)
         applyDesktopMode(tabId, reloadAfter = false)
         applyInsets(tabId)
         val requested = pendingUrls.remove(tabId) ?: initialUrl
@@ -182,7 +193,7 @@ class GeckoEngineAdapter(
     }
 
     override fun loadUrl(tabId: String, url: String) {
-        lastActiveTabId = tabId
+        markTabActive(tabId)
         val handle = tabs[tabId]
         if (handle == null) {
             pendingUrls[tabId] = url
@@ -241,6 +252,7 @@ class GeckoEngineAdapter(
         pendingUrls.remove(tabId)
         val handle = tabs.remove(tabId) ?: return
         insets.remove(tabId)
+        lastScrollY.remove(tabId)
         inspectedMediaByTab.remove(tabId)
         emittedMediaByTab.remove(tabId)
         handle.view.releaseSession()
@@ -359,6 +371,16 @@ class GeckoEngineAdapter(
             }
         })
 
+        session.setScrollDelegate(object : GeckoSession.ScrollDelegate {
+            override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) {
+                val prev = lastScrollY.put(tabId, scrollY) ?: scrollY
+                val dy = scrollY - prev
+                if (dy != 0 || scrollY <= 0) {
+                    callbacks.onScrollDirectionChanged(tabId, dy, scrollY)
+                }
+            }
+        })
+
         session.setContentDelegate(object : GeckoSession.ContentDelegate {
             override fun onCrash(session: GeckoSession) = recoverSession(tabId)
 
@@ -366,6 +388,38 @@ class GeckoEngineAdapter(
 
             override fun onTitleChange(session: GeckoSession, title: String?) {
                 updateState(tabId) { it.copy(title = title?.takeIf { t -> t.isNotBlank() } ?: it.title) }
+            }
+
+            // Long-press on links, images, and linked images (YouTube, Google, etc.)
+            override fun onContextElement(
+                session: GeckoSession,
+                screenX: Int,
+                screenY: Int,
+                element: GeckoSession.ContentDelegate.ContextElement
+            ) {
+                val link = element.linkUri?.trim()?.takeIf { it.isNotBlank() }
+                val image = element.srcUri?.trim()?.takeIf {
+                    it.isNotBlank() && element.type == GeckoSession.ContentDelegate.ContextElement.TYPE_IMAGE
+                } ?: element.srcUri?.trim()?.takeIf {
+                    it.isNotBlank() && (it.startsWith("http") || it.startsWith("data:image")) && element.type == GeckoSession.ContentDelegate.ContextElement.TYPE_NONE
+                }
+                if (link == null && image == null) return
+                val hitType = when {
+                    link != null && image != null -> WebLongPressHitType.IMAGE_LINK
+                    image != null -> WebLongPressHitType.IMAGE
+                    else -> WebLongPressHitType.LINK
+                }
+                val label = element.title?.takeIf { it.isNotBlank() }
+                    ?: element.altText?.takeIf { it.isNotBlank() }
+                callbacks.onWebLongPress(
+                    tabId,
+                    WebLongPressTarget(
+                        linkUrl = link,
+                        linkText = label,
+                        imageUrl = image,
+                        hitType = hitType
+                    )
+                )
             }
 
             // Responses Gecko cannot display (files, archives, video downloads) arrive here
@@ -626,7 +680,13 @@ class GeckoEngineAdapter(
         /** GeckoRuntime can only be created once per process. */
         private fun runtime(context: Context): GeckoRuntime {
             return sRuntime ?: synchronized(this) {
-                sRuntime ?: GeckoRuntime.create(context.applicationContext).also {
+                sRuntime ?: GeckoRuntime.create(
+                    context.applicationContext,
+                    GeckoRuntimeSettings.Builder()
+                        .extensionsProcessEnabled(true)
+                        .extensionsWebAPIEnabled(true)
+                        .build()
+                ).also {
                     sRuntime = it
                     GeckoAddonManager.attachRuntime(it, ensureDefaultUblock = true)
                     installBuiltInMediaSniffer(it)
