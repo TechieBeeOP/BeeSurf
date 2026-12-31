@@ -391,7 +391,7 @@ class GeckoEngineAdapter(
             }
 
             // Long-press on links, images, and linked images (YouTube, Google, etc.)
-            override fun onContextElement(
+            override fun onContextMenu(
                 session: GeckoSession,
                 screenX: Int,
                 screenY: Int,
