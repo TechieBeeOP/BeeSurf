@@ -450,7 +450,7 @@ object GeckoAddonManager {
                             openPopupSession(ext, initialUrl = fallbackUrl)
                         }
                     }
-                }, 1500L)
+                }, 3500L)
             } else if (ext != null) {
                 val fallbackUrl = resolveFallbackPopupUrl(item)
                 if (!fallbackUrl.isNullOrBlank()) {

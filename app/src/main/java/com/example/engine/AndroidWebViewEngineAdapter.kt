@@ -118,11 +118,11 @@ class AndroidWebViewEngineAdapter(
         }
     }
 
+    private val desktopModeByTab = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     private val desktopUserAgent =
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
     override fun updatePolicy(policy: EngineRuntimePolicy) {
-        val desktopChanged = this.policy.desktopModeEnabled != policy.desktopModeEnabled
         val adBlockerChanged = this.policy.adBlockerEnabled != policy.adBlockerEnabled
         this.policy = policy
         mainHandler.post {
@@ -132,10 +132,7 @@ class AndroidWebViewEngineAdapter(
                 cm.setAcceptCookie(!isPrivate)
                 cm.setAcceptThirdPartyCookies(webView, !policy.blockThirdPartyCookies && !isPrivate)
                 applyDarkModePreference(webView, policy.darkModePreferred)
-                if (desktopChanged) {
-                    applyDesktopViewMode(webView, policy.desktopModeEnabled)
-                }
-                if (desktopChanged || adBlockerChanged) {
+                if (adBlockerChanged) {
                     val currentUrl = webView.url
                     if (!currentUrl.isNullOrBlank() && currentUrl.startsWith("http")) {
                         webView.reload()
@@ -144,9 +141,19 @@ class AndroidWebViewEngineAdapter(
             }
             currentPopupWebView?.let { popup ->
                 cm.setAcceptThirdPartyCookies(popup, !policy.blockThirdPartyCookies)
-                if (desktopChanged) {
-                    popup.settings.userAgentString = if (policy.desktopModeEnabled) desktopUserAgent else defaultMobileUserAgent
-                }
+
+            }
+        }
+    }
+
+    override fun setTabDesktopMode(tabId: String, desktop: Boolean) {
+        desktopModeByTab[tabId] = desktop
+        mainHandler.post {
+            val wv = webViews[tabId] ?: return@post
+            applyDesktopViewMode(wv, desktop)
+            val currentUrl = wv.url
+            if (!currentUrl.isNullOrBlank() && currentUrl.startsWith("http")) {
+                wv.reload()
             }
         }
     }

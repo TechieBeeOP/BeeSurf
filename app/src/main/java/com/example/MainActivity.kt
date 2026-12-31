@@ -710,7 +710,7 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                         bookmarkCount = bookmarks.size,
                         activeDownloadsCount = activeDownloadsCount,
                         adBlockerEnabled = preferences.adBlockerEnabled,
-                        desktopModeEnabled = preferences.desktopModeEnabled,
+                        desktopModeEnabled = uiState.activeTabId in uiState.desktopModeTabIds,
                         isLightThemeMode = AppThemeMode.fromId(preferences.themeModeId) == AppThemeMode.LIGHT_FROST,
                         isCurrentPageBookmarked = isCurrentPageBookmarked,
                         onDismiss = viewModel::dismissAppsDrawer,

@@ -152,6 +152,7 @@ interface BrowserEngineProvider {
     fun stopLoading(tabId: String)
     fun findInPage(tabId: String, query: String, forward: Boolean)
     fun clearFindInPage(tabId: String)
+    fun setTabDesktopMode(tabId: String, desktop: Boolean) {}
     fun updateVisibleBarInsets(tabId: String, topDp: Int, bottomDp: Int)
     fun scanActivePageMedia(tabId: String)
     fun clearMediaForTab(tabId: String)

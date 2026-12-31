@@ -147,7 +147,8 @@ fun TabsPopupOverlay(
                             onClick = {} // absorb clicks inside popup
                         ),
                     shape = RoundedCornerShape(28.dp),
-                    tone = GlassTone.FROSTED_DARK,
+                    tone = GlassTone.OBSIDIAN_PANEL,
+                    solidSurfaceAlpha = 0.94f,
                     elevation = 22.dp,
                     borderWidth = 1.25.dp
                 ) {

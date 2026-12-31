@@ -77,6 +77,7 @@ fun LiquidGlassSurface(
     tone: GlassTone = GlassTone.FROSTED_DARK,
     elevation: Dp = 0.dp,
     borderWidth: Dp = 1.dp,
+    solidSurfaceAlpha: Float? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val style = LocalGlassStyle.current
@@ -85,16 +86,18 @@ fun LiquidGlassSurface(
     val blurDp = style.blurRadiusDp.coerceIn(0f, 35f).dp
     val reflectionAlpha = style.reflection.coerceIn(0.05f, 0.80f)
 
-    // Smooth uniform matte frosted tint per mode & surface role (no diagonal streaks or muddy shadows)
-    val surfaceTintColor = remember(style.isDark, tone, baseTranslucency) {
-        if (style.isDark) {
+    // Smooth uniform matte frosted tint per mode & surface role (optional high-opacity override for menus/tabs over live webpages)
+    val surfaceTintColor = remember(style.isDark, tone, baseTranslucency, solidSurfaceAlpha) {
+        if (solidSurfaceAlpha != null) {
+            val a = solidSurfaceAlpha.coerceIn(0.10f, 0.99f)
+            if (style.isDark) Color(0xFF141820).copy(alpha = a) else Color(0xFFF8FAFC).copy(alpha = a)
+        } else if (style.isDark) {
             val adjustedAlpha = when (tone) {
                 GlassTone.FROSTED_LIGHT -> (baseTranslucency * 0.84f).coerceIn(0.05f, 0.78f)
                 GlassTone.FROSTED_DARK -> baseTranslucency.coerceIn(0.05f, 0.85f)
                 GlassTone.OBSIDIAN_PANEL -> (baseTranslucency + 0.14f).coerceIn(0.14f, 0.88f)
             }
             if (tone == GlassTone.FROSTED_LIGHT) {
-                // Slightly brighter cool frosted mist over twilight wallpaper, matching First Image search/cards
                 Color(0xFF282E3A).copy(alpha = adjustedAlpha)
             } else {
                 Color(0xFF141820).copy(alpha = adjustedAlpha)
@@ -109,19 +112,23 @@ fun LiquidGlassSurface(
         }
     }
 
-    val fallbackBgColor = remember(style.isDark, tone, baseTranslucency) {
-        if (style.isDark) {
+    val fallbackBgColor = remember(style.isDark, tone, baseTranslucency, solidSurfaceAlpha) {
+        if (solidSurfaceAlpha != null) {
+            val a = solidSurfaceAlpha.coerceIn(0.10f, 0.99f)
+            if (style.isDark) Color(0xFF141820).copy(alpha = a) else Color(0xFFF8FAFC).copy(alpha = a)
+        } else if (style.isDark) {
             Color(0xFF141820).copy(alpha = (baseTranslucency + 0.24f).coerceIn(0.28f, 0.90f))
         } else {
             Color(0xFFF8FAFC).copy(alpha = (baseTranslucency + 0.22f).coerceIn(0.32f, 0.92f))
         }
     }
 
-    val borderColor = remember(style.isDark, reflectionAlpha) {
+    val borderColor = remember(style.isDark, reflectionAlpha, solidSurfaceAlpha) {
+        val base = if (solidSurfaceAlpha != null) reflectionAlpha.coerceAtLeast(0.18f) else reflectionAlpha
         if (style.isDark) {
-            Color.White.copy(alpha = reflectionAlpha)
+            Color.White.copy(alpha = base)
         } else {
-            Color.Black.copy(alpha = (reflectionAlpha * 0.34f).coerceIn(0.06f, 0.28f))
+            Color.Black.copy(alpha = (base * 0.34f).coerceIn(0.08f, 0.28f))
         }
     }
 
@@ -135,7 +142,7 @@ fun LiquidGlassSurface(
         )
     }
 
-    val glassModifier = if (hazeState != null && blurDp > 0.dp) {
+    val glassModifier = if (solidSurfaceAlpha == null && hazeState != null && blurDp > 0.dp) {
         modifier
             .clip(shape)
             .hazeEffect(state = hazeState, style = hazeStyle)

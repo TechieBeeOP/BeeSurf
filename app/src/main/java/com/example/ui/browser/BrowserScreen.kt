@@ -7,6 +7,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import android.view.View
@@ -202,14 +203,13 @@ fun BrowserScreen(
     // Keep the top frosted-glass address bar visible while scrolling down so the webpage
     // scrolls cleanly behind it; start content right below it when chrome is expanded/at top.
     val topBarVisible = true
-    val effectiveTopInsetDp = if (isChromeVisible || isEditingUrl || renderState?.isLoading == true) {
-        if (pinnedExtensions.isNotEmpty() && !isEditingUrl) 94 else 62
-    } else {
-        0
+    val statusBarHeightDp = with(LocalDensity.current) {
+        WindowInsets.statusBars.getTop(this).toDp().value.toInt()
     }
-    // When the floating bottom bar is visible, reserve space so sticky bottom bars on shopping
-    // sites (Add to Cart / Buy Now) sit cleanly above it; when hidden on scroll down, use full height.
-    val effectiveBottomInsetDp = if (isChromeVisible || isEditingUrl) 78 else 0
+    // Keep top inset stable so scrolling never resizes the web viewport or causes jump/stick loops;
+    // the floating bottom bar overlays cleanly and slides away smoothly without relayout jitter.
+    val effectiveTopInsetDp = statusBarHeightDp + (if (pinnedExtensions.isNotEmpty() && !isEditingUrl) 94 else 62)
+    val effectiveBottomInsetDp = 0
 
     LaunchedEffect(activeTab?.id, effectiveTopInsetDp, effectiveBottomInsetDp) {
         onVisibleBarInsetsChanged(effectiveTopInsetDp, effectiveBottomInsetDp)
@@ -261,8 +261,6 @@ fun BrowserScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
                 .then(if (hazeState != null) Modifier.hazeSource(hazeState) else Modifier)
         ) {
             if (activeTab != null) {

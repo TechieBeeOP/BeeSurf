@@ -271,7 +271,8 @@ fun AppsPowerToolsOverlay(
                             onClick = {} // absorb inside clicks
                         ),
                     shape = RoundedCornerShape(30.dp),
-                    tone = GlassTone.FROSTED_DARK,
+                    tone = GlassTone.OBSIDIAN_PANEL,
+                    solidSurfaceAlpha = 0.94f,
                     elevation = 24.dp,
                     borderWidth = 1.15.dp
                 ) {

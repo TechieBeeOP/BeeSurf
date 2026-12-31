@@ -142,6 +142,7 @@ data class BeeSurfUiState(
     val snackbarMessage: String? = null,
     val totalSessionBlocked: Int = 0,
     val isBrowserChromeVisible: Boolean = true,
+    val desktopModeTabIds: Set<String> = emptySet(),
     val longPressTarget: WebLongPressTarget? = null,
     val pendingExternalAppPrompt: PendingExternalAppPrompt? = null,
     val pendingPopup: PendingPopupPrompt? = null
@@ -285,12 +286,12 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
         override fun onScrollDirectionChanged(tabId: String, dy: Int, scrollY: Int) {
             if (tabId != _uiState.value.activeTabId) return
             when {
-                scrollY < 48 || dy < -18 -> {
+                scrollY < 48 || dy < -32 -> {
                     if (!_uiState.value.isBrowserChromeVisible) {
                         _uiState.update { it.copy(isBrowserChromeVisible = true) }
                     }
                 }
-                dy > 22 && scrollY > 120 -> {
+                dy > 38 && scrollY > 160 -> {
                     if (_uiState.value.isBrowserChromeVisible) {
                         _uiState.update { it.copy(isBrowserChromeVisible = false) }
                     }
@@ -1119,11 +1120,14 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun toggleDesktopModeLive() {
-        viewModelScope.launch {
-            val next = !preferences.value.desktopModeEnabled
-            repository.preferences.updateDesktopModeEnabled(next)
-            showMessage(if (next) "Desktop View (1280px) Active" else "Switched to Mobile View")
-        }
+        val tabId = _uiState.value.activeTabId
+        if (tabId.isBlank()) return
+        val currentSet = _uiState.value.desktopModeTabIds
+        val next = tabId !in currentSet
+        val updatedSet = if (next) currentSet + tabId else currentSet - tabId
+        _uiState.update { it.copy(desktopModeTabIds = updatedSet) }
+        engine.setTabDesktopMode(tabId, next)
+        showMessage(if (next) "Desktop View active for this tab" else "Mobile View active for this tab")
     }
     fun updateHttpsOnlyEnabled(enabled: Boolean) = viewModelScope.launch { repository.preferences.updateHttpsOnlyEnabled(enabled) }
     fun updateDoNotTrackEnabled(enabled: Boolean) = viewModelScope.launch { repository.preferences.updateDoNotTrackEnabled(enabled) }

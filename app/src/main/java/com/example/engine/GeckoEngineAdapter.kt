@@ -59,6 +59,7 @@ class GeckoEngineAdapter(
     private val pendingUrls = ConcurrentHashMap<String, String>()
 
     private val tabs = ConcurrentHashMap<String, TabHandle>()
+    private val desktopModeByTab = ConcurrentHashMap<String, Boolean>()
     private val insets = ConcurrentHashMap<String, Pair<Int, Int>>()
     private val lastScrollY = ConcurrentHashMap<String, Int>()
     private val inspectedMediaByTab = ConcurrentHashMap<String, MutableSet<String>>()
@@ -105,11 +106,12 @@ class GeckoEngineAdapter(
     }
 
     override fun updatePolicy(policy: EngineRuntimePolicy) {
-        val changed = this.policy.desktopModeEnabled != policy.desktopModeEnabled
         this.policy = policy
-        if (changed) {
-            tabs.keys.toList().forEach { applyDesktopMode(it) }
-        }
+    }
+
+    override fun setTabDesktopMode(tabId: String, desktop: Boolean) {
+        desktopModeByTab[tabId] = desktop
+        applyDesktopMode(tabId, reloadAfter = true)
     }
 
     /**
@@ -118,7 +120,7 @@ class GeckoEngineAdapter(
      */
     private fun applyDesktopMode(tabId: String, reloadAfter: Boolean = true) {
         val handle = tabs[tabId] ?: return
-        val desktop = policy.desktopModeEnabled
+        val desktop = desktopModeByTab[tabId] ?: false
         handle.session.settings.setUserAgentMode(
             if (desktop) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE
         )
@@ -175,7 +177,7 @@ class GeckoEngineAdapter(
     }
 
     override fun updateVisibleBarInsets(tabId: String, topDp: Int, bottomDp: Int) {
-        insets[tabId] = topDp.coerceIn(0, 120) to bottomDp.coerceIn(0, 140)
+        insets[tabId] = topDp.coerceIn(0, 180) to bottomDp.coerceIn(0, 160)
         applyInsets(tabId)
     }
 
