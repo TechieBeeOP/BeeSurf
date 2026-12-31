@@ -1,6 +1,10 @@
 package com.example.ui.features
 
 import androidx.compose.foundation.Canvas
+import com.example.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -101,26 +105,26 @@ data class WalletGlassPalette(
             return if (isDark) {
                 WalletGlassPalette(
                     isDark = true,
-                    background = Color(0xFF050B1F),
-                    cardSurface = Color(0xFF0E1B3A).copy(alpha = 0.90f),
-                    elevatedSurface = Color(0xFF12234B),
-                    cardBorder = Color(0xFF2E7CFF).copy(alpha = 0.28f),
+                    background = Color(0xFF040A1E),
+                    cardSurface = Color(0xFF0D1D42).copy(alpha = 0.72f),
+                    elevatedSurface = Color(0xFF0E1F47),
+                    cardBorder = Color(0xFF7DD3FC).copy(alpha = 0.22f),
                     primaryText = Color(0xFFF8FAFC),
-                    secondaryText = Color(0xFFA9CFFF).copy(alpha = 0.80f),
-                    pillBg = Color(0xFF142752),
+                    secondaryText = Color(0xFFA9CFFF).copy(alpha = 0.78f),
+                    pillBg = Color(0xFF162B5A).copy(alpha = 0.78f),
                     accent = Color(0xFF2E7CFF),
                     onAccent = Color.White
                 )
             } else {
                 WalletGlassPalette(
                     isDark = false,
-                    background = Color(0xFFEEF6FF),
-                    cardSurface = Color(0xFFFFFFFF).copy(alpha = 0.92f),
-                    elevatedSurface = Color(0xFFFFFFFF),
-                    cardBorder = Color(0xFFB9DCFF),
-                    primaryText = Color(0xFF0B1F44),
-                    secondaryText = Color(0xFF4B6488),
-                    pillBg = Color(0xFFE0EEFF),
+                    background = Color(0xFFEAF4FF),
+                    cardSurface = Color(0xFFFFFFFF).copy(alpha = 0.78f),
+                    elevatedSurface = Color(0xFFF7FBFF),
+                    cardBorder = Color(0xFFFFFFFF).copy(alpha = 0.92f),
+                    primaryText = Color(0xFF0A1E3D),
+                    secondaryText = Color(0xFF5A7499),
+                    pillBg = Color(0xFFFFFFFF).copy(alpha = 0.68f),
                     accent = Color(0xFF0A84FF),
                     onAccent = Color.White
                 )
@@ -175,13 +179,30 @@ fun WalletQrCodeCanvas(
                     for (x in 0 until modules) {
                         if (matrix.get(x, y)) {
                             drawRect(
-                                color = Color(0xFF0F172A),
+                                color = Color(0xFF0A1E3D),
                                 topLeft = Offset(x * cellSize, y * cellSize),
                                 size = Size(cellSize + 0.5f, cellSize + 0.5f)
                             )
                         }
                     }
                 }
+            }
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .padding(3.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_beesurf_wallet_bee),
+                    contentDescription = "BeeSurf Wallet",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                )
             }
         }
     }
