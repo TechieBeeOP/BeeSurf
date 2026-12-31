@@ -1,5 +1,14 @@
 package com.example.ui.browser
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
@@ -128,6 +137,7 @@ fun BrowserScreen(
     onOpenVideoGrabber: () -> Unit,
     onToggleBookmark: () -> Unit,
     onNavigateUrl: (String) -> Unit,
+    onSwipeTab: (Int) -> Unit = {},
     onReloadOrStop: () -> Unit,
     onOpenExtensions: () -> Unit,
     onDismissLongPress: () -> Unit,
@@ -163,10 +173,31 @@ fun BrowserScreen(
 
     var isEditingUrl by remember { mutableStateOf(false) }
     var draftUrlValue by remember(currentUrl) {
-        mutableStateOf(TextFieldValue(text = currentUrl, selection = TextRange(currentUrl.length)))
+        mutableStateOf(TextFieldValue(text = currentUrl, selection = TextRange(currentUrl.length, 0)))
     }
     var previewUrl by remember { mutableStateOf<String?>(null) }
     val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val stopEditing: () -> Unit = {
+        isEditingUrl = false
+        keyboard?.hide()
+        focusManager.clearFocus()
+    }
+    // Leave edit mode when the tab changes or a menu opens
+    LaunchedEffect(activeTab?.id, isBlurredOverlayActive) {
+        if (isEditingUrl) stopEditing()
+    }
+    // ...and when the user closes the keyboard
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    var imeWasVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(imeVisible, isEditingUrl) {
+        if (!isEditingUrl) imeWasVisible = false
+        else if (imeVisible) imeWasVisible = true
+        else if (imeWasVisible) stopEditing()
+    }
+    BackHandler(enabled = isEditingUrl) { stopEditing() }
+    val swipeTab by rememberUpdatedState(onSwipeTab)
 
     val topBarVisible = isChromeVisible || isEditingUrl || renderState?.isLoading == true
     val effectiveTopInsetDp = if (topBarVisible) (if (pinnedExtensions.isNotEmpty() && !isEditingUrl) 94 else 62) else 0
@@ -180,7 +211,7 @@ fun BrowserScreen(
         if (shouldFocusAddressBar) {
             draftUrlValue = TextFieldValue(
                 text = currentUrl,
-                selection = TextRange(currentUrl.length)
+                selection = TextRange(currentUrl.length, 0)
             )
             isEditingUrl = true
             onConsumeAddressFocus()
@@ -189,7 +220,8 @@ fun BrowserScreen(
 
     LaunchedEffect(isEditingUrl) {
         if (isEditingUrl) {
-            draftUrlValue = draftUrlValue.copy(selection = TextRange(draftUrlValue.text.length))
+            // Select the whole address so one key press replaces or deletes it
+            draftUrlValue = draftUrlValue.copy(selection = TextRange(draftUrlValue.text.length, 0))
             runCatching { focusRequester.requestFocus() }
         }
     }
@@ -240,6 +272,14 @@ fun BrowserScreen(
                     )
                 }
             }
+        }
+
+        if (isEditingUrl) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) { detectTapGestures { stopEditing() } }
+            )
         }
 
         // Layer 2: Floating Auto-Hiding Top Liquid Glass Chrome (Infinity Scroll)
@@ -327,7 +367,25 @@ fun BrowserScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 12.dp),
+                                .padding(horizontal = 12.dp)
+                                // Swipe left/right on the address bar to switch tabs
+                                .pointerInput(isEditingUrl) {
+                                    if (!isEditingUrl) {
+                                        var total = 0f
+                                        detectHorizontalDragGestures(
+                                            onDragStart = { total = 0f },
+                                            onDragEnd = {
+                                                val threshold = 56.dp.toPx()
+                                                if (total < -threshold) swipeTab(1)
+                                                else if (total > threshold) swipeTab(-1)
+                                            },
+                                            onHorizontalDrag = { change, amount ->
+                                                total += amount
+                                                change.consume()
+                                            }
+                                        )
+                                    }
+                                },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             // HTTPS Lock / Site Security Trigger
@@ -364,7 +422,7 @@ fun BrowserScreen(
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                                     keyboardActions = KeyboardActions(
                                         onGo = {
-                                            isEditingUrl = false
+                                            stopEditing()
                                             if (draftUrlValue.text.isNotBlank()) onNavigateUrl(draftUrlValue.text)
                                         }
                                     ),
@@ -374,7 +432,7 @@ fun BrowserScreen(
                                         .testTag("browser_url_input")
                                 )
                                 IconButton(
-                                    onClick = { isEditingUrl = false },
+                                    onClick = stopEditing,
                                     modifier = Modifier.size(34.dp)
                                 ) {
                                     SolarLineDuotoneIcon(
@@ -394,7 +452,7 @@ fun BrowserScreen(
                                         .clickable(role = Role.Button) {
                                             draftUrlValue = TextFieldValue(
                                                 text = currentUrl,
-                                                selection = TextRange(currentUrl.length)
+                                                selection = TextRange(currentUrl.length, 0)
                                             )
                                             isEditingUrl = true
                                         }
@@ -628,7 +686,7 @@ fun BrowserScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
-                                        isEditingUrl = false
+                                        stopEditing()
                                         onNavigateUrl(url)
                                     }
                                     .padding(horizontal = 16.dp, vertical = 10.dp)

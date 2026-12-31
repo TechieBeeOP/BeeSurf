@@ -223,7 +223,7 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
         }
 
         override fun onPageCommittedHistory(tabId: String, isPrivate: Boolean, url: String, title: String) {
-            if (!isPrivate) {
+            if (!isPrivate && url.startsWith("http")) {
                 viewModelScope.launch(Dispatchers.IO) {
                     repository.recordHistory(title, url)
                 }

@@ -357,6 +357,11 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                 AppScreen.BROWSER -> {
                     BrowserScreen(
                         activeTab = activeTab,
+                        onSwipeTab = { step ->
+                            val group = tabs.filter { it.isPrivate == (activeTab?.isPrivate == true) }
+                            val index = group.indexOfFirst { it.id == activeTab?.id }
+                            if (index >= 0) group.getOrNull(index + step)?.let(viewModel::selectTab)
+                        },
                         renderState = activeRenderState,
                         preferences = preferences,
                         bookmarks = bookmarks,
@@ -840,7 +845,13 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                     popup = addonPopup,
                     onOpenInTab = { url ->
                         viewModel.closeGeckoAddonPopup()
-                        viewModel.openGeckoAddonPage(url)
+                        // MetaMask's full-page UI is home.html, not the small popup page
+                        val target = if (addonPopup.name.contains("metamask", ignoreCase = true)) {
+                            url.substringBefore('?').substringBefore('#').substringBeforeLast('/') + "/home.html"
+                        } else {
+                            url
+                        }
+                        viewModel.openGeckoAddonPage(target)
                     },
                     onDismiss = {
                         viewModel.closeGeckoAddonPopup()

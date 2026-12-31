@@ -1,6 +1,8 @@
 package com.example.engine
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.net.Uri
@@ -52,6 +54,9 @@ class GeckoEngineAdapter(
         mediaCandidateListener = { json -> handleDetectedMediaJson(json) }
     }
 
+    /** URLs requested before the tab's view existed; loaded when the view is created. */
+    private val pendingUrls = ConcurrentHashMap<String, String>()
+
     private val tabs = ConcurrentHashMap<String, TabHandle>()
     private val insets = ConcurrentHashMap<String, Pair<Int, Int>>()
     private val inspectedMediaByTab = ConcurrentHashMap<String, MutableSet<String>>()
@@ -80,6 +85,14 @@ class GeckoEngineAdapter(
         supportsWeb3Eip1193Bridge = false // step 8
     )
 
+    // Runs after all properties above are initialised
+    init {
+        snifferReady = { tabs.forEach { (id, handle) -> attachSniffer(handle.session, id) } }
+        // Warm up Gecko and its add-ons at app start, so heavy extensions (MetaMask)
+        // have time to start their background page before the user opens them.
+        Handler(Looper.getMainLooper()).post { runCatching { runtime(context) } }
+    }
+
     override fun updatePolicy(policy: EngineRuntimePolicy) {
         val changed = this.policy.desktopModeEnabled != policy.desktopModeEnabled
         this.policy = policy
@@ -105,7 +118,11 @@ class GeckoEngineAdapter(
     }
 
     override fun getOrCreateTabView(tabId: String, isPrivate: Boolean, initialUrl: String?): View {
-        tabs[tabId]?.let { return it.container }
+        tabs[tabId]?.let {
+            lastActiveTabId = tabId
+            if (!it.session.isOpen) recoverSession(tabId)
+            return it.container
+        }
 
         val session = GeckoSession(
             GeckoSessionSettings.Builder().usePrivateMode(isPrivate).build()
@@ -128,16 +145,20 @@ class GeckoEngineAdapter(
         attachDelegates(session, tabId, isPrivate)
         session.open(runtime(context))
         GeckoAddonManager.attachSession(session)
+        attachSniffer(session, tabId)
         view.setSession(session)
 
         tabs[tabId] = TabHandle(session, view, container, isPrivate)
         lastActiveTabId = tabId
         applyDesktopMode(tabId, reloadAfter = false)
         applyInsets(tabId)
-        updateState(tabId) { it.copy(tabId = tabId, url = initialUrl.orEmpty()) }
+        val requested = pendingUrls.remove(tabId) ?: initialUrl
+        // A restored tab must never re-run an add-on package link (it re-opens the install dialog).
+        val startUrl = if (requested != null && isXpiUrl(requested)) AMO_HOME else requested
+        updateState(tabId) { it.copy(tabId = tabId, url = startUrl.orEmpty()) }
 
-        if (!initialUrl.isNullOrBlank()) {
-            session.loadUri(initialUrl)
+        if (!startUrl.isNullOrBlank() && startUrl != "about:blank") {
+            session.loadUri(startUrl)
         }
         return container
     }
@@ -162,7 +183,13 @@ class GeckoEngineAdapter(
 
     override fun loadUrl(tabId: String, url: String) {
         lastActiveTabId = tabId
-        tabs[tabId]?.session?.loadUri(url)
+        val handle = tabs[tabId]
+        if (handle == null) {
+            pendingUrls[tabId] = url
+            return
+        }
+        if (!handle.session.isOpen) recoverSession(tabId)
+        handle.session.loadUri(url)
     }
 
     override fun loadUrlBypassingExternalApp(tabId: String, url: String) {
@@ -211,6 +238,7 @@ class GeckoEngineAdapter(
     override fun clearBrowsingCacheAndCookies(clearCookies: Boolean) = Unit
 
     override fun destroyTab(tabId: String) {
+        pendingUrls.remove(tabId)
         val handle = tabs.remove(tabId) ?: return
         insets.remove(tabId)
         inspectedMediaByTab.remove(tabId)
@@ -233,10 +261,52 @@ class GeckoEngineAdapter(
 
     // ---- internals ----
 
+    /** Android may kill or crash Gecko's content process, which leaves a blank page. Reopen and reload. */
+    private fun recoverSession(tabId: String) {
+        val handle = tabs[tabId] ?: return
+        val url = _tabStates.value[tabId]?.url.orEmpty()
+        val session = handle.session
+        if (!session.isOpen) {
+            session.open(runtime(context))
+            GeckoAddonManager.attachSession(session)
+            attachSniffer(session, tabId)
+            handle.view.releaseSession()
+            handle.view.setSession(session)
+            applyDesktopMode(tabId, reloadAfter = false)
+        }
+        if (url.startsWith("http") || url.startsWith("moz-extension:")) session.loadUri(url)
+    }
+
+    /** Media messages from this tab's content script are attributed to this tab. */
+    private fun attachSniffer(session: GeckoSession, tabId: String) {
+        val extension = snifferExtension ?: return
+        runCatching {
+            session.webExtensionController.setMessageDelegate(
+                extension,
+                object : WebExtension.MessageDelegate {
+                    override fun onMessage(
+                        nativeApp: String,
+                        message: Any,
+                        sender: WebExtension.MessageSender
+                    ): GeckoResult<Any>? {
+                        val json = message as? JSONObject ?: return null
+                        if (json.optString("type") == "media") handleDetectedMediaJson(json, tabId)
+                        return null
+                    }
+                },
+                MEDIA_NATIVE_APP
+            )
+        }
+    }
+
+    private fun isXpiUrl(url: String): Boolean = XPI_URL_REGEX.containsMatchIn(url)
+
     private fun attachDelegates(session: GeckoSession, tabId: String, isPrivate: Boolean) {
         session.setProgressDelegate(object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
                 lastActiveTabId = tabId
+                // A new session reports about:blank first; it must not overwrite the tab's real URL.
+                if (url == "about:blank" || isXpiUrl(url)) return
                 if (url.startsWith("http")) {
                     inspectedMediaByTab.remove(tabId)
                     emittedMediaByTab.remove(tabId)
@@ -248,7 +318,7 @@ class GeckoEngineAdapter(
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 updateState(tabId) { it.copy(isLoading = false, progress = 100) }
                 val state = _tabStates.value[tabId]
-                if (success && state != null && state.url.isNotBlank()) {
+                if (success && state != null && state.url.startsWith("http")) {
                     callbacks.onPageCommittedHistory(tabId, isPrivate, state.url, state.title)
                 }
             }
@@ -259,6 +329,18 @@ class GeckoEngineAdapter(
         })
 
         session.setNavigationDelegate(object : GeckoSession.NavigationDelegate {
+            // Keeps the address bar correct on single-page sites that change URL without reloading
+            override fun onLocationChange(
+                session: GeckoSession,
+                url: String?,
+                perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>,
+                hasUserGesture: Boolean
+            ) {
+                val current = url ?: return
+                if (current == "about:blank" || isXpiUrl(current)) return
+                updateState(tabId) { it.copy(url = current, isSecureHttps = !current.startsWith("http://")) }
+            }
+
             override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
                 updateState(tabId) { it.copy(canGoBack = canGoBack) }
             }
@@ -278,6 +360,10 @@ class GeckoEngineAdapter(
         })
 
         session.setContentDelegate(object : GeckoSession.ContentDelegate {
+            override fun onCrash(session: GeckoSession) = recoverSession(tabId)
+
+            override fun onKill(session: GeckoSession) = recoverSession(tabId)
+
             override fun onTitleChange(session: GeckoSession, title: String?) {
                 updateState(tabId) { it.copy(title = title?.takeIf { t -> t.isNotBlank() } ?: it.title) }
             }
@@ -429,13 +515,13 @@ class GeckoEngineAdapter(
         else -> "application/octet-stream"
     }
 
-    private fun handleDetectedMediaJson(json: JSONObject) {
+    private fun handleDetectedMediaJson(json: JSONObject, sourceTabId: String? = null) {
         if (!policy.autoDetectMedia) return
         val url = json.optString("url").trim()
         if (url.isBlank()) return
         if (MediaStreamInspector.classifyUrl(url) == MediaStreamInspector.CandidateKind.IGNORE) return
 
-        val tabId = lastActiveTabId.ifBlank { tabs.keys.firstOrNull().orEmpty() }
+        val tabId = sourceTabId ?: lastActiveTabId.ifBlank { tabs.keys.firstOrNull().orEmpty() }
         if (tabId.isBlank()) return
 
         val seen = inspectedMediaByTab.computeIfAbsent(tabId) { ConcurrentHashMap.newKeySet() }
@@ -453,7 +539,7 @@ class GeckoEngineAdapter(
         val headers = MediaRequestHeaders(
             referer = referer,
             userAgent = userAgent,
-            cookie = ""
+            cookie = json.optString("cookie")
         )
 
         mediaScope.launch {
@@ -494,6 +580,18 @@ class GeckoEngineAdapter(
         @Volatile
         private var mediaPort: WebExtension.Port? = null
 
+        @Volatile
+        private var snifferExtension: WebExtension? = null
+
+        @Volatile
+        private var snifferReady: (() -> Unit)? = null
+
+        private const val AMO_HOME = "https://addons.mozilla.org/android/"
+        private val XPI_URL_REGEX = Regex(
+            """\.xpi(\?|$|#)|addons\.mozilla\.org/firefox/downloads/""",
+            RegexOption.IGNORE_CASE
+        )
+
         fun isRuntimeAttached(): Boolean = sRuntime != null
 
         private fun installBuiltInMediaSniffer(runtime: GeckoRuntime) {
@@ -516,6 +614,8 @@ class GeckoEngineAdapter(
                             return null
                         }
                     }, MEDIA_NATIVE_APP)
+                    snifferExtension = extension
+                    snifferReady?.invoke()
                 },
                 { error ->
                     android.util.Log.w("GeckoEngine", "Built-in media sniffer install failed", error)

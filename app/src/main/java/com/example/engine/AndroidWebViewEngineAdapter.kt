@@ -68,6 +68,9 @@ class AndroidWebViewEngineAdapter(
 
     private val maxLiveWebViews = 6
 
+    /** URLs requested before the tab's WebView existed. */
+    private val pendingUrls = ConcurrentHashMap<String, String>()
+
     private val webViews = LinkedHashMap<String, WebView>(8, 0.75f, true)
     private val privateFlags = HashMap<String, Boolean>()
     private val pageHosts = ConcurrentHashMap<String, String>()
@@ -607,8 +610,9 @@ class AndroidWebViewEngineAdapter(
             map + (tabId to (map[tabId] ?: TabRenderState(tabId = tabId, url = initialUrl.orEmpty())))
         }
 
-        if (!initialUrl.isNullOrBlank() && initialUrl != "about:blank") {
-            loadUrl(tabId, initialUrl)
+        val startUrl = pendingUrls.remove(tabId) ?: initialUrl
+        if (!startUrl.isNullOrBlank() && startUrl != "about:blank") {
+            loadUrl(tabId, startUrl)
         }
         return webView
     }
@@ -843,7 +847,11 @@ class AndroidWebViewEngineAdapter(
     override fun loadUrl(tabId: String, url: String) {
         if (!UrlResolver.isSafeBrowsableUrl(url)) return
         mainHandler.post {
-            val view = webViews[tabId] ?: return@post
+            val view = webViews[tabId]
+            if (view == null) {
+                pendingUrls[tabId] = url
+                return@post
+            }
             view.loadUrl(url, buildRequestHeaders())
         }
     }

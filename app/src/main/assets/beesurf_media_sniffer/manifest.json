@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "BeeSurf Media Sniffer",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Detects playable non-DRM video and HLS streams for BeeSurf Video Grabber on GeckoView.",
   "browser_specific_settings": {
     "gecko": {
@@ -10,6 +10,7 @@
   },
   "permissions": [
     "nativeMessaging",
+    "nativeMessagingFromContent",
     "geckoViewAddons",
     "webRequest",
     "<all_urls>"
@@ -27,7 +28,7 @@
       "js": [
         "content.js"
       ],
-      "run_at": "document_idle",
+      "run_at": "document_start",
       "all_frames": true
     }
   ]

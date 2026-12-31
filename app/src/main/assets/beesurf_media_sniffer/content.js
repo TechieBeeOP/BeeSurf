@@ -87,7 +87,25 @@
     if (msg && msg.type === "scan") {
       scanPage(true);
     }
+    if (msg && msg.type === "forward" && window === window.top) {
+      const payload = msg.payload;
+      try {
+        // Cookies are only passed along for media on the same site as the page.
+        if (new URL(payload.url).hostname === location.hostname) payload.cookie = document.cookie;
+      } catch (_e) {}
+      return browser.runtime.sendNativeMessage("beesurf_media", payload)
+        .then(() => true)
+        .catch(() => true);
+    }
   });
+
+  // Many players create their stream only when the user presses play
+  document.addEventListener("play", () => {
+    scanPage(false);
+    setTimeout(() => scanPage(false), 1500);
+  }, true);
+  document.addEventListener("DOMContentLoaded", () => scanPage(false));
+  window.addEventListener("load", () => scanPage(false));
 
   // Initial scan + delayed rescan for JS players + debounced observer
   scanPage(false);

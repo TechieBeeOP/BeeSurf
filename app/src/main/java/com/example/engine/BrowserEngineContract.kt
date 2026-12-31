@@ -178,6 +178,8 @@ object UrlResolver {
 
         // Reject unsafe schemes explicitly
         val lower = trimmed.lowercase()
+        // Firefox add-on pages open directly, not as a web search
+        if (lower.startsWith("moz-extension://")) return trimmed
         if (lower.startsWith("javascript:") || lower.startsWith("file:") || lower.startsWith("content:")) {
             val encoded = URLEncoder.encode(trimmed, "UTF-8")
             return searchEngine.queryTemplate.format(encoded)

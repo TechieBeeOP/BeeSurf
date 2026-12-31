@@ -38,6 +38,10 @@ object GeckoAddonManager {
     @Volatile
     private var silentBootstrapIds: MutableSet<String> = mutableSetOf()
 
+    /** Set when a duplicate install was declined, so no "install failed" message is shown. */
+    @Volatile
+    private var suppressNextInstallError = false
+
     @Volatile
     private var pendingPromptResult: GeckoResult<WebExtension.PermissionPromptResponse>? = null
 
@@ -105,7 +109,7 @@ object GeckoAddonManager {
 
                     val result = GeckoResult<WebExtension.PermissionPromptResponse>()
                     pendingPromptResult = result
-                    _pendingInstallPrompt.value = PendingAddonInstallPrompt(
+                    val prompt = PendingAddonInstallPrompt(
                         addonId = extension.id,
                         name = meta.name?.takeIf { it.isNotBlank() } ?: extension.id,
                         version = meta.version?.takeIf { it.isNotBlank() } ?: "1.0",
@@ -114,6 +118,22 @@ object GeckoAddonManager {
                         origins = origins.toList(),
                         dataCollectionPermissions = dataCollectionPermissions.toList(),
                         defaultAllowPrivateBrowsing = false
+                    )
+                    // Ask only if this exact version is not installed already
+                    controller.list().accept(
+                        { installed ->
+                            val duplicate = installed.orEmpty().any {
+                                it.id == extension.id && it.metaData.version == meta.version
+                            }
+                            if (duplicate) {
+                                suppressNextInstallError = true
+                                pendingPromptResult = null
+                                result.complete(WebExtension.PermissionPromptResponse(false, false, false))
+                            } else {
+                                _pendingInstallPrompt.value = prompt
+                            }
+                        },
+                        { _pendingInstallPrompt.value = prompt }
                     )
                     return result
                 }
@@ -416,7 +436,7 @@ object GeckoAddonManager {
                             openPopupSession(ext, initialUrl = fallbackUrl)
                         }
                     }
-                }, 350L)
+                }, 1500L)
             } else if (ext != null) {
                 val fallbackUrl = resolveFallbackPopupUrl(item)
                 if (!fallbackUrl.isNullOrBlank()) {
@@ -528,7 +548,11 @@ object GeckoAddonManager {
                     _isBusy.value = false
                     val msg = error?.message ?: "Installation cancelled or failed"
                     Log.w(TAG, "Add-on install failed for $cleanUrl", error)
-                    emitNotice("Add-on install failed: $msg")
+                    if (suppressNextInstallError) {
+                        suppressNextInstallError = false
+                    } else {
+                        emitNotice("Add-on install failed: $msg")
+                    }
                     onComplete?.invoke(Result.failure(error ?: RuntimeException(msg)))
                 }
             )

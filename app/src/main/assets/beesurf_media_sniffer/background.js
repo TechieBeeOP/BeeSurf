@@ -11,7 +11,7 @@
       nativePort = browser.runtime.connectNative(NATIVE_APP);
       nativePort.onMessage.addListener((msg) => {
         if (msg && msg.type === "scan") {
-          browser.tabs.query({ active: true }).then((tabs) => {
+          browser.tabs.query({}).then((tabs) => {
             tabs.forEach((tab) => {
               if (tab.id != null) {
                 browser.tabs.sendMessage(tab.id, { type: "scan" }).catch(() => {});
@@ -52,7 +52,16 @@
       isDrm: Boolean(payload.isDrm)
     };
 
-    browser.runtime.sendNativeMessage(NATIVE_APP, msg).catch(() => {});
+    // Hand the result to the tab's own content script so the app knows which tab it came from.
+    // Fall back to sending directly if the tab cannot receive it.
+    const direct = () => browser.runtime.sendNativeMessage(NATIVE_APP, msg).catch(() => {});
+    if (payload.tabId != null && payload.tabId >= 0) {
+      browser.tabs.sendMessage(payload.tabId, { type: "forward", payload: msg }, { frameId: 0 })
+        .then((ok) => { if (!ok) direct(); })
+        .catch(direct);
+    } else {
+      direct();
+    }
   }
 
   browser.webRequest.onResponseStarted.addListener(
@@ -71,7 +80,8 @@
         if (/\.ts(\?|$|#)/i.test(url) || /\.m4s(\?|$|#)/i.test(url)) return;
         reportCandidate({
           url: url,
-          referer: details.originUrl || details.documentUrl || ""
+          referer: details.originUrl || details.documentUrl || "",
+          tabId: details.tabId
         });
       }
     },
@@ -88,7 +98,8 @@
       quality: message.quality || "",
       duration: message.duration || 0,
       isDrm: message.isDrm || false,
-      force: message.force || false
+      force: message.force || false,
+      tabId: sender && sender.tab ? sender.tab.id : -1
     });
   });
 })();
