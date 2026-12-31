@@ -48,6 +48,7 @@ object GeckoAddonManager {
 
     private val defaultActions = ConcurrentHashMap<String, WebExtension.Action>()
     private val delegatesAttachedIds = ConcurrentHashMap.newKeySet<String>()
+    private var extensionProcessRestartCount = 0
 
     private val _installedAddons = MutableStateFlow<List<GeckoAddonItem>>(emptyList())
     val installedAddons: StateFlow<List<GeckoAddonItem>> = _installedAddons.asStateFlow()
@@ -88,8 +89,22 @@ object GeckoAddonManager {
         }
         attachedRuntime = runtime
         val controller = runtime.webExtensionController
+        runCatching { controller.enableExtensionProcessSpawning() }
 
         runOnMain {
+            controller.setExtensionProcessDelegate(object : WebExtensionController.ExtensionProcessDelegate {
+                override fun onDisabledProcessSpawning() {
+                    Log.w(TAG, "Extension process spawning disabled by Gecko (restarts=$extensionProcessRestartCount)")
+                    if (extensionProcessRestartCount < 3) {
+                        extensionProcessRestartCount += 1
+                        mainHandler.postDelayed({
+                            runCatching { controller.enableExtensionProcessSpawning() }
+                        }, 1500L)
+                    } else {
+                        emitNotice("Wallet extension background process crashed repeatedly. Tap Reload or restart BeeSurf.")
+                    }
+                }
+            })
             controller.setPromptDelegate(object : WebExtensionController.PromptDelegate {
                 override fun onInstallPromptRequest(
                     extension: WebExtension,

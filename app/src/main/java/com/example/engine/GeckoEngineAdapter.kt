@@ -686,6 +686,7 @@ class GeckoEngineAdapter(
                     context.applicationContext,
                     GeckoRuntimeSettings.Builder()
                         .extensionsProcessEnabled(true)
+                        .extensionsProcessCrashThreshold(10)
                         .extensionsWebAPIEnabled(true)
                         .build()
                 ).also {
