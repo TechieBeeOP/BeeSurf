@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       bump:
-        description: 'ভার্সন বাড়ানোর ধরন'
+        description: 'Version bump type (used on main branch only)'
         type: choice
         options: [patch, minor, major]
         default: patch
@@ -13,7 +13,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: release
+  group: release-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -36,7 +36,7 @@ jobs:
           MISSING=0
           for VAR in GEMINI_API_KEY KEYSTORE_BASE64 STORE_PASSWORD KEY_PASSWORD; do
             if [ -z "${!VAR}" ]; then
-              echo "::error::Secret '$VAR' খালি বা যোগ করা নেই। Settings → Secrets and variables → Actions-এ যোগ করুন।"
+              echo "::error::Secret '$VAR' is missing. Add it in Settings -> Secrets and variables -> Actions."
               MISSING=1
             fi
           done
@@ -53,33 +53,49 @@ jobs:
         with:
           gradle-version: 9.3.1
 
-      - name: Calculate next version
+      - name: Calculate version
         id: version
         env:
           BUMP: ${{ inputs.bump }}
+          BRANCH: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
-          LATEST=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)
-          if [ -z "$LATEST" ]; then
-            NEW="1.1.0"
+          if [ "$BRANCH" = "main" ]; then
+            LATEST=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)
+            if [ -z "$LATEST" ]; then
+              NEW="1.1.0"
+            else
+              IFS='.' read -r MAJ MIN PAT <<< "${LATEST#v}"
+              case "$BUMP" in
+                major) MAJ=$((MAJ+1)); MIN=0; PAT=0 ;;
+                minor) MIN=$((MIN+1)); PAT=0 ;;
+                *)     PAT=$((PAT+1)) ;;
+              esac
+              NEW="$MAJ.$MIN.$PAT"
+            fi
+
+            CODE=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts | head -n1)
+            NEW_CODE=$((CODE+1))
+
+            echo "is_release=true" >> "$GITHUB_OUTPUT"
+            echo "version=$NEW" >> "$GITHUB_OUTPUT"
+            echo "tag=v$NEW" >> "$GITHUB_OUTPUT"
+            echo "versionCode=$NEW_CODE" >> "$GITHUB_OUTPUT"
+            echo "Release build on main: v$NEW (versionCode=$NEW_CODE, previous=${LATEST:-none})"
           else
-            IFS='.' read -r MAJ MIN PAT <<< "${LATEST#v}"
-            case "$BUMP" in
-              major) MAJ=$((MAJ+1)); MIN=0; PAT=0 ;;
-              minor) MIN=$((MIN+1)); PAT=0 ;;
-              *)     PAT=$((PAT+1)) ;;
-            esac
-            NEW="$MAJ.$MIN.$PAT"
+            SAFE_BRANCH=$(echo "$BRANCH" | tr '/ ' '--')
+            TAG="test-${SAFE_BRANCH}-${RUN_NUMBER}"
+            CODE=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts | head -n1)
+
+            echo "is_release=false" >> "$GITHUB_OUTPUT"
+            echo "version=$TAG" >> "$GITHUB_OUTPUT"
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+            echo "versionCode=$CODE" >> "$GITHUB_OUTPUT"
+            echo "Test build on branch '$BRANCH': $TAG (will NOT push to main or create a release)"
           fi
 
-          CODE=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts | head -n1)
-          NEW_CODE=$((CODE+1))
-
-          echo "version=$NEW" >> "$GITHUB_OUTPUT"
-          echo "tag=v$NEW" >> "$GITHUB_OUTPUT"
-          echo "versionCode=$NEW_CODE" >> "$GITHUB_OUTPUT"
-          echo "পরবর্তী ভার্সন: v$NEW, versionCode: $NEW_CODE (আগের ট্যাগ: ${LATEST:-নেই})"
-
       - name: Update app version in build.gradle.kts
+        if: steps.version.outputs.is_release == 'true'
         run: |
           sed -i -E "s/versionCode = [0-9]+/versionCode = ${{ steps.version.outputs.versionCode }}/" app/build.gradle.kts
           sed -i -E "s/versionName = \"[^\"]*\"/versionName = \"${{ steps.version.outputs.version }}\"/" app/build.gradle.kts
@@ -93,7 +109,7 @@ jobs:
 
           src = next((Path(p) for p in ["logo.jpg", "logo.jpeg", "logo.png"] if Path(p).is_file()), None)
           if src is None:
-              print("::warning::Root folder-এ logo.jpg বা logo.png পাওয়া যায়নি; আগের আইকনই রাখা হচ্ছে।")
+              print("::warning::logo.jpg or logo.png not found in root; keeping existing icons.")
               raise SystemExit(0)
 
           print(f"Using icon source: {src}")
@@ -147,7 +163,8 @@ jobs:
           path: app/build/outputs/apk/release/BeeSurf-${{ steps.version.outputs.tag }}.apk
           retention-days: 7
 
-      - name: Commit and push version bump and icons
+      - name: Commit and push version bump and icons (main only)
+        if: steps.version.outputs.is_release == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -156,7 +173,7 @@ jobs:
             git commit -m "chore(release): ${{ steps.version.outputs.tag }} [skip ci]"
             for i in 1 2 3; do
               git pull --rebase origin main && git push origin HEAD:main && break
-              echo "পুশ ব্যর্থ, আবার চেষ্টা হচ্ছে ($i/3)..."
+              echo "Push failed, retrying ($i/3)..."
               sleep 5
             done
           fi
@@ -166,7 +183,8 @@ jobs:
         if: always()
         run: rm -f my-upload-key.jks .env
 
-      - name: Create GitHub Release with APK
+      - name: Create GitHub Release with APK (main only)
+        if: steps.version.outputs.is_release == 'true'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -177,6 +195,6 @@ jobs:
               --target "$(git rev-parse HEAD)" \
               --title "BeeSurf ${{ steps.version.outputs.tag }}" \
               --generate-notes && break
-            echo "রিলিজ তৈরি ব্যর্থ (সম্ভবত HTTP 500), ১০ সেকেন্ড পর আবার চেষ্টা হচ্ছে ($i/3)..."
+            echo "Release creation failed, retrying in 10s ($i/3)..."
             sleep 10
           done
