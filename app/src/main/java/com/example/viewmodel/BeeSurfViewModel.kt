@@ -470,7 +470,16 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
                 engine.goBack(state.activeTabId)
                 return true
             }
-            navigateTo(AppScreen.HOME)
+            val activeTab = tabs.value.firstOrNull { it.id == state.activeTabId }
+            if (activeTab != null) {
+                val hasOtherTabs = tabs.value.any { it.id != activeTab.id }
+                closeTab(activeTab)
+                if (!hasOtherTabs) {
+                    navigateTo(AppScreen.HOME)
+                }
+            } else {
+                navigateTo(AppScreen.HOME)
+            }
             return true
         }
         if (state.currentScreen != AppScreen.HOME) {
@@ -1221,6 +1230,13 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
             wifiOnly = wifiOnly,
             startImmediately = startImmediately
         )
+        // Remove queued item from the detected list on both GeckoView & WebView
+        _uiState.update { current ->
+            val updated = current.detectedMediaByTab.mapValues { (_, items) ->
+                items.filterNot { it.url == resource.url }
+            }.filterValues { it.isNotEmpty() }
+            current.copy(detectedMediaByTab = updated)
+        }
         val suffix = if (resource.isHlsPlaylist && resource.segmentCount > 0) {
             " (${resource.segmentCount} parts)"
         } else {
@@ -1260,6 +1276,13 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
                 convertTsToMp4 = convertTsToMp4,
                 wifiOnly = preferences.value.wifiOnlyDownloads
             )
+        }
+        val queuedUrls = valid.map { it.url }.toSet()
+        _uiState.update { current ->
+            val updated = current.detectedMediaByTab.mapValues { (_, items) ->
+                items.filterNot { it.url in queuedUrls }
+            }.filterValues { it.isNotEmpty() }
+            current.copy(detectedMediaByTab = updated)
         }
         showMessage("Queued ${valid.size} video download(s) to Downloads/BeeSurf")
     }
