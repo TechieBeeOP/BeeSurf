@@ -1,6 +1,9 @@
 package com.example.ui.features
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -131,6 +134,8 @@ fun Web3WalletScreen(
     var showAddTokenModal by remember { mutableStateOf(false) }
     var sendModalInitialTokenId by remember { mutableStateOf<String?>(null) }
     var showSendModal by remember { mutableStateOf(false) }
+    var showAllNetworks by remember { mutableStateOf(true) }
+    var activeWalletTab by remember { mutableStateOf("tokens") }
 
     val activeAccount = walletState.activeAccount
     val activeAddress = if (activeNetwork.family == ChainFamily.EVM) {
@@ -159,17 +164,17 @@ fun Web3WalletScreen(
         if (palette.isDark) {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xFF0E1422),
-                    Color(0xFF0B0E14),
-                    Color(0xFF0B0E14)
+                    Color(0xFF0A1A3D),
+                    Color(0xFF050B1F),
+                    Color(0xFF040817)
                 )
             )
         } else {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xFFEFF4FB),
-                    Color(0xFFF5F7FA),
-                    Color(0xFFF5F7FA)
+                    Color(0xFFDCEEFF),
+                    Color(0xFFEDF6FF),
+                    Color(0xFFF5FAFF)
                 )
             )
         }
@@ -214,6 +219,16 @@ fun Web3WalletScreen(
                             size = 20.dp
                         )
                     }
+
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_beesurf_wallet_bee),
+                        contentDescription = "BeeSurf Wallet",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .border(1.2.dp, palette.accent.copy(alpha = 0.55f), CircleShape)
+                    )
 
                     if (walletState.isUnlocked) {
                         // Network Selector Pill
@@ -507,6 +522,249 @@ fun Web3WalletScreen(
                                         )
                                     ) {
                                         Text("I Saved It")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Universal Multi-Chain Network Filter Bar (All Networks default + individual chains)
+                item(key = "wallet_universal_chain_bar") {
+                    LazyRow(
+                        modifier = Modifier
+                            .widthIn(max = 600.dp)
+                            .fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        item(key = "chip_all_networks") {
+                            val selected = showAllNetworks
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(if (selected) palette.accent else palette.cardSurface)
+                                    .border(1.dp, if (selected) palette.accent else palette.cardBorder, RoundedCornerShape(18.dp))
+                                    .clickable {
+                                        showAllNetworks = true
+                                        activeWalletTab = "tokens"
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = "All Networks",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (selected) Color.White else palette.primaryText
+                                )
+                            }
+                        }
+                        items(SupportedWeb3Networks.all, key = { "chain_pill_${it.id}" }) { net ->
+                            val selected = !showAllNetworks && net.id == activeNetwork.id
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(if (selected) palette.accent else palette.cardSurface)
+                                    .border(1.dp, if (selected) palette.accent else palette.cardBorder, RoundedCornerShape(18.dp))
+                                    .clickable {
+                                        showAllNetworks = false
+                                        onSelectNetwork(net.id)
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(if (selected) Color.White else if (net.isTestnet) BadgeAmberBg else StatusSecureGreen)
+                                    )
+                                    Text(
+                                        text = net.symbol,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (selected) Color.White else palette.primaryText
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Segmented View Tabs: Tokens | Discover DApps
+                item(key = "wallet_view_tabs") {
+                    Row(
+                        modifier = Modifier
+                            .widthIn(max = 600.dp)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(palette.cardSurface)
+                            .border(1.dp, palette.cardBorder, RoundedCornerShape(16.dp))
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf("tokens" to "Tokens", "discover" to "Discover DApps").forEach { (tabKey, label) ->
+                            val selected = activeWalletTab == tabKey
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (selected) palette.accent else Color.Transparent)
+                                    .clickable { activeWalletTab = tabKey }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (selected) Color.White else palette.secondaryText
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Universal All Networks Token Card or Discover DApps Card
+                if (activeWalletTab == "discover") {
+                    item(key = "wallet_discover_dapps") {
+                        WalletGlassCard(palette = palette) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = "Popular DApps & Testnets",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.primaryText
+                                )
+                                Text(
+                                    text = "Connects via EIP-6963 as BeeSurf Wallet alongside MetaMask/Rabby.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.secondaryText
+                                )
+                                listOf(
+                                    Triple("Uniswap", "Swap & Liquidity", "https://app.uniswap.org"),
+                                    Triple("OpenSea", "NFT Marketplace", "https://opensea.io"),
+                                    Triple("PancakeSwap", "BNB Smart Chain DEX", "https://pancakeswap.finance"),
+                                    Triple("Lido", "Liquid Staking", "https://stake.lido.fi"),
+                                    Triple("Aave", "Lending & Borrowing", "https://app.aave.com"),
+                                    Triple("Galxe", "Web3 Quests & Testnets", "https://app.galxe.com")
+                                ).forEach { (title, sub, url) ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(palette.pillBg)
+                                            .border(1.dp, palette.cardBorder, RoundedCornerShape(14.dp))
+                                            .clickable { onOpenInBrowser(url) }
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(title, color = palette.primaryText, fontWeight = FontWeight.SemiBold)
+                                            Text(sub, style = MaterialTheme.typography.labelSmall, color = palette.secondaryText)
+                                        }
+                                        Text(
+                                            text = "Open",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = palette.accent
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if (showAllNetworks) {
+                    item(key = "wallet_all_networks_overview") {
+                        WalletGlassCard(palette = palette) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "All Networks (${SupportedWeb3Networks.all.size})",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.primaryText
+                                    )
+                                    Text(
+                                        text = "Tap a chain to open",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.secondaryText
+                                    )
+                                }
+                                SupportedWeb3Networks.all.forEach { net ->
+                                    val isCurrent = net.id == activeNetwork.id
+                                    val liveBal = if (isCurrent && walletState.telemetry != null) {
+                                        "${walletState.telemetry!!.balanceFormatted} ${net.symbol}"
+                                    } else {
+                                        "Tap to sync ${net.symbol}"
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(if (isCurrent) palette.accent.copy(alpha = 0.14f) else palette.pillBg)
+                                            .border(1.dp, if (isCurrent) palette.accent.copy(alpha = 0.55f) else palette.cardBorder, RoundedCornerShape(14.dp))
+                                            .clickable {
+                                                showAllNetworks = false
+                                                onSelectNetwork(net.id)
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(CircleShape)
+                                                    .background(palette.accent.copy(alpha = 0.18f))
+                                                    .border(1.dp, palette.accent.copy(alpha = 0.4f), CircleShape),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = net.symbol.take(4),
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = palette.accent
+                                                )
+                                            }
+                                            Column {
+                                                Text(
+                                                    text = net.name,
+                                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = palette.primaryText,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = if (net.isTestnet) "Testnet • Chain ${net.chainId}" else "Mainnet • Chain ${net.chainId}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = palette.secondaryText
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = liveBal,
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontFamily = JetBrainsMono,
+                                                fontWeight = FontWeight.SemiBold
+                                            ),
+                                            color = if (isCurrent) palette.accent else palette.secondaryText
+                                        )
                                     }
                                 }
                             }

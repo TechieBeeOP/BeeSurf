@@ -101,27 +101,27 @@ data class WalletGlassPalette(
             return if (isDark) {
                 WalletGlassPalette(
                     isDark = true,
-                    background = Color(0xFF0B0E14),
-                    cardSurface = Color(0xFF161B26).copy(alpha = 0.80f),
-                    elevatedSurface = Color(0xFF1B2231),
-                    cardBorder = Color.White.copy(alpha = 0.11f),
+                    background = Color(0xFF050B1F),
+                    cardSurface = Color(0xFF0E1B3A).copy(alpha = 0.90f),
+                    elevatedSurface = Color(0xFF12234B),
+                    cardBorder = Color(0xFF2E7CFF).copy(alpha = 0.28f),
                     primaryText = Color(0xFFF8FAFC),
-                    secondaryText = Color(0xFF94A3B8),
-                    pillBg = Color(0xFF1E2638),
-                    accent = accent,
-                    onAccent = Color(0xFF0B0E14)
+                    secondaryText = Color(0xFFA9CFFF).copy(alpha = 0.80f),
+                    pillBg = Color(0xFF142752),
+                    accent = Color(0xFF2E7CFF),
+                    onAccent = Color.White
                 )
             } else {
                 WalletGlassPalette(
                     isDark = false,
-                    background = Color(0xFFF5F7FA),
-                    cardSurface = Color(0xFFFFFFFF).copy(alpha = 0.80f),
+                    background = Color(0xFFEEF6FF),
+                    cardSurface = Color(0xFFFFFFFF).copy(alpha = 0.92f),
                     elevatedSurface = Color(0xFFFFFFFF),
-                    cardBorder = Color(0xFFE2E8F0),
-                    primaryText = Color(0xFF0F172A),
-                    secondaryText = Color(0xFF475569),
-                    pillBg = Color(0xFFEEF2F7),
-                    accent = accent,
+                    cardBorder = Color(0xFFB9DCFF),
+                    primaryText = Color(0xFF0B1F44),
+                    secondaryText = Color(0xFF4B6488),
+                    pillBg = Color(0xFFE0EEFF),
+                    accent = Color(0xFF0A84FF),
                     onAccent = Color.White
                 )
             }

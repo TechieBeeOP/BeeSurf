@@ -1342,7 +1342,7 @@ class AndroidWebViewEngineAdapter(
                 if (err) cb.reject(new Error(err));
                 else cb.resolve(result);
               };
-              window.ethereum = {
+              var beeSurfProvider = {
                 isBeeSurf: true,
                 isMetaMask: false,
                 chainId: $chainIdHex,
@@ -1363,6 +1363,26 @@ class AndroidWebViewEngineAdapter(
                 on: function() {},
                 removeListener: function() {}
               };
+              // Only fallback to window.ethereum if no other wallet extension (e.g. MetaMask/Rabby) owns it
+              if (!window.ethereum) {
+                window.ethereum = beeSurfProvider;
+              }
+              // EIP-6963 Multi Injected Provider Discovery so DApps list BeeSurf Wallet alongside MetaMask
+              try {
+                var eip6963Info = {
+                  uuid: 'beesurf-wallet-eip6963-v1',
+                  name: 'BeeSurf Wallet',
+                  rdns: 'app.beesurf.wallet',
+                  icon: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#34D399"/><stop offset="100%" stop-color="#2E7CFF"/></linearGradient></defs><rect width="64" height="64" rx="18" fill="url(#g)"/><circle cx="32" cy="32" r="14" fill="#FFFFFF" opacity="0.92"/><circle cx="27" cy="30" r="2.5" fill="#0B1F44"/><circle cx="37" cy="30" r="2.5" fill="#0B1F44"/><path d="M26 37q6 5 12 0" stroke="#0B1F44" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>')
+                };
+                var announceBeeSurf = function() {
+                  window.dispatchEvent(new CustomEvent('eip6963:announceProvider', {
+                    detail: Object.freeze({ info: eip6963Info, provider: beeSurfProvider })
+                  }));
+                };
+                window.addEventListener('eip6963:requestProvider', announceBeeSurf);
+                announceBeeSurf();
+              } catch (_e) {}
             })();
         """.trimIndent()
         webView.evaluateJavascript(js, null)
@@ -1441,7 +1461,7 @@ class AndroidWebViewEngineAdapter(
         @JavascriptInterface
         fun postRequest(requestId: String, method: String, paramsJson: String) {
             val host = pageHosts[tabId].orEmpty().ifBlank { "unknown origin" }
-            val allowedMethods = setOf("eth_requestAccounts", "eth_accounts", "personal_sign", "eth_signTypedData_v4")
+            val allowedMethods = setOf("eth_requestAccounts", "eth_accounts", "personal_sign", "eth_signTypedData_v4", "wallet_switchEthereumChain", "wallet_addEthereumChain")
             if (method !in allowedMethods) {
                 resolveDAppRequest(tabId, requestId, null, "Method '$method' not supported by BeeSurf local vault")
                 return

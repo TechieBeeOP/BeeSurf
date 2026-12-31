@@ -1816,6 +1816,21 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
                 val arrJson = JSONArray().put(activeAcc.evmAddress).toString()
                 engine.resolveDAppRequest(req.tabId, req.requestId, arrJson, null)
             }
+            "wallet_switchEthereumChain" -> {
+                val targetHex = runCatching {
+                    JSONArray(req.payloadPreview).optJSONObject(0)?.optString("chainId").orEmpty()
+                }.getOrDefault("").lowercase()
+                val match = SupportedWeb3Networks.all.firstOrNull { it.chainIdHex.lowercase() == targetHex }
+                if (match != null) {
+                    selectWeb3Network(match.id)
+                    engine.resolveDAppRequest(req.tabId, req.requestId, "null", null)
+                } else {
+                    engine.resolveDAppRequest(req.tabId, req.requestId, null, "Unrecognized chainId: $targetHex")
+                }
+            }
+            "wallet_addEthereumChain" -> {
+                engine.resolveDAppRequest(req.tabId, req.requestId, "null", null)
+            }
             "personal_sign", "eth_signTypedData_v4" -> {
                 val privHex = wallet.vaultData?.privateKeysByAccountId?.get(activeAcc.id)
                 if (privHex.isNullOrBlank()) {
