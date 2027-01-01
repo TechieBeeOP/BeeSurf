@@ -88,7 +88,9 @@ data class UserPreferences(
     val speedLimitKbPerSec: Int = 512,
     val applySpeedLimitToAll: Boolean = true,
     val autoCaptchaEnabled: Boolean = true,
-    val captchaSolverApiKey: String = ""
+    val captchaSolverApiKey: String = "",
+    val browserMenuOrderCsv: String = "",
+    val browserMenuHiddenCsv: String = ""
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -134,6 +136,8 @@ class UserPreferencesRepository(private val context: Context) {
         val APPLY_SPEED_ALL = booleanPreferencesKey("apply_speed_limit_all")
         val AUTO_CAPTCHA = booleanPreferencesKey("auto_captcha")
         val CAPTCHA_API_KEY = stringPreferencesKey("captcha_api_key")
+        val BROWSER_MENU_ORDER_CSV = stringPreferencesKey("browser_menu_order_csv")
+        val BROWSER_MENU_HIDDEN_CSV = stringPreferencesKey("browser_menu_hidden_csv")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.beeSurfDataStore.data.map { p ->
@@ -180,7 +184,9 @@ class UserPreferencesRepository(private val context: Context) {
             speedLimitKbPerSec = (p[Keys.SPEED_LIMIT_KB] ?: 512).coerceIn(64, 10240),
             applySpeedLimitToAll = p[Keys.APPLY_SPEED_ALL] ?: true,
             autoCaptchaEnabled = spAutoCaptcha ?: p[Keys.AUTO_CAPTCHA] ?: true,
-            captchaSolverApiKey = spCaptchaKey ?: p[Keys.CAPTCHA_API_KEY] ?: ""
+            captchaSolverApiKey = spCaptchaKey ?: p[Keys.CAPTCHA_API_KEY] ?: "",
+            browserMenuOrderCsv = p[Keys.BROWSER_MENU_ORDER_CSV] ?: "",
+            browserMenuHiddenCsv = p[Keys.BROWSER_MENU_HIDDEN_CSV] ?: ""
         )
     }
 
@@ -334,5 +340,13 @@ class UserPreferencesRepository(private val context: Context) {
         val clean = apiKey.trim()
         sharedPrefs.edit().putString("captcha_solver_api_key", clean).apply()
         context.beeSurfDataStore.edit { it[Keys.CAPTCHA_API_KEY] = clean }
+    }
+
+    suspend fun updateBrowserMenuOrderCsv(csv: String) {
+        context.beeSurfDataStore.edit { it[Keys.BROWSER_MENU_ORDER_CSV] = csv }
+    }
+
+    suspend fun updateBrowserMenuHiddenCsv(csv: String) {
+        context.beeSurfDataStore.edit { it[Keys.BROWSER_MENU_HIDDEN_CSV] = csv }
     }
 }

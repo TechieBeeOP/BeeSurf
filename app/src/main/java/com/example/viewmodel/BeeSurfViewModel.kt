@@ -135,11 +135,13 @@ data class BeeSurfUiState(
     val isFindInPageOpen: Boolean = false,
     val convertTsToMp4: Boolean = true,
     val isProfileSheetOpen: Boolean = false,
+    val isBrowserToolsMenuOpen: Boolean = false,
     val isSiteSecurityOpen: Boolean = false,
     val isSearchOmniboxFocused: Boolean = false,
     val showPrivateTabsInManager: Boolean = false,
     val detectedMediaByTab: Map<String, List<DetectedMediaResource>> = emptyMap(),
     val pendingDAppRequest: DAppBridgeRequest? = null,
+    val pendingDAppQueue: List<DAppBridgeRequest> = emptyList(),
     val snackbarMessage: String? = null,
     val totalSessionBlocked: Int = 0,
     val isBrowserChromeVisible: Boolean = true,
@@ -281,7 +283,24 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
         }
 
         override fun onDAppRequest(request: DAppBridgeRequest) {
-            _uiState.update { it.copy(pendingDAppRequest = request) }
+            if (request.method == "eth_accounts") {
+                val wallet = _walletState.value
+                val acc = if (wallet.isUnlocked) wallet.activeAccount?.evmAddress.orEmpty() else ""
+                val arrJson = if (acc.isNotBlank()) JSONArray().put(acc).toString() else "[]"
+                engine.resolveDAppRequest(request.tabId, request.requestId, arrJson, null)
+                return
+            }
+            _uiState.update { state ->
+                if (state.pendingDAppRequest == null) {
+                    state.copy(pendingDAppRequest = request)
+                } else if (state.pendingDAppRequest.requestId == request.requestId ||
+                    state.pendingDAppQueue.any { it.requestId == request.requestId }
+                ) {
+                    state
+                } else {
+                    state.copy(pendingDAppQueue = state.pendingDAppQueue + request)
+                }
+            }
         }
 
         override fun onScrollDirectionChanged(tabId: String, dy: Int, scrollY: Int) {
@@ -422,6 +441,7 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
                 isAiAssistantOpen = false,
                 isVideoGrabberPopupOpen = false,
                 isProfileSheetOpen = false,
+                isBrowserToolsMenuOpen = false,
                 isSiteSecurityOpen = false,
                 isBrowserChromeVisible = true,
                 longPressTarget = null,
@@ -460,9 +480,14 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
             _uiState.update { it.copy(isTabsPopupOpen = false) }
             return true
         }
-        if (state.isAppsDrawerOpen || state.isProfileSheetOpen || state.isSiteSecurityOpen) {
+        if (state.isAppsDrawerOpen || state.isProfileSheetOpen || state.isSiteSecurityOpen || state.isBrowserToolsMenuOpen) {
             _uiState.update {
-                it.copy(isAppsDrawerOpen = false, isProfileSheetOpen = false, isSiteSecurityOpen = false)
+                it.copy(
+                    isAppsDrawerOpen = false,
+                    isProfileSheetOpen = false,
+                    isSiteSecurityOpen = false,
+                    isBrowserToolsMenuOpen = false
+                )
             }
             return true
         }
@@ -644,6 +669,30 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
                 isVideoGrabberPopupOpen = false
             )
         }
+    }
+
+    fun toggleBrowserToolsMenu() {
+        _uiState.update {
+            it.copy(
+                isBrowserToolsMenuOpen = !it.isBrowserToolsMenuOpen,
+                isActionMenuOpen = false,
+                isTabsPopupOpen = false,
+                isAppsDrawerOpen = false,
+                isProfileSheetOpen = false
+            )
+        }
+    }
+
+    fun dismissBrowserToolsMenu() {
+        _uiState.update { it.copy(isBrowserToolsMenuOpen = false) }
+    }
+
+    fun updateBrowserMenuOrderCsv(csv: String) = viewModelScope.launch {
+        repository.preferences.updateBrowserMenuOrderCsv(csv)
+    }
+
+    fun updateBrowserMenuHiddenCsv(csv: String) = viewModelScope.launch {
+        repository.preferences.updateBrowserMenuHiddenCsv(csv)
     }
 
     fun setSiteSecurityOpen(open: Boolean) {
@@ -1813,7 +1862,12 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
         val wallet = _walletState.value
         if (!wallet.isUnlocked || wallet.activeAccount == null || wallet.activeAccount!!.evmAddress.isBlank()) {
             engine.resolveDAppRequest(req.tabId, req.requestId, null, "Unlock BeeSurf Web3 Wallet with an EVM account first")
-            _uiState.update { it.copy(pendingDAppRequest = null) }
+            _uiState.update { state ->
+                state.copy(
+                    pendingDAppRequest = state.pendingDAppQueue.firstOrNull(),
+                    pendingDAppQueue = if (state.pendingDAppQueue.isNotEmpty()) state.pendingDAppQueue.drop(1) else emptyList()
+                )
+            }
             showMessage("Unlock Web3 Wallet to approve DApp request")
             return
         }
@@ -1863,7 +1917,12 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
                 engine.resolveDAppRequest(req.tabId, req.requestId, null, "Unsupported DApp method")
             }
         }
-        _uiState.update { it.copy(pendingDAppRequest = null) }
+        _uiState.update { state ->
+            state.copy(
+                pendingDAppRequest = state.pendingDAppQueue.firstOrNull(),
+                pendingDAppQueue = if (state.pendingDAppQueue.isNotEmpty()) state.pendingDAppQueue.drop(1) else emptyList()
+            )
+        }
     }
 
     fun addCustomWeb3Network(
@@ -1974,7 +2033,12 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
     fun rejectDAppRequest() {
         val req = _uiState.value.pendingDAppRequest ?: return
         engine.resolveDAppRequest(req.tabId, req.requestId, null, "User rejected request")
-        _uiState.update { it.copy(pendingDAppRequest = null) }
+        _uiState.update { state ->
+            state.copy(
+                pendingDAppRequest = state.pendingDAppQueue.firstOrNull(),
+                pendingDAppQueue = if (state.pendingDAppQueue.isNotEmpty()) state.pendingDAppQueue.drop(1) else emptyList()
+            )
+        }
     }
 
     override fun onCleared() {

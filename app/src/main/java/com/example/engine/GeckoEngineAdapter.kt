@@ -338,7 +338,7 @@ class GeckoEngineAdapter(
         val method = json.optString("method")
         val paramsJson = json.optString("paramsJson", "[]")
         val originHost = json.optString("originHost").ifBlank { "unknown origin" }
-        if (method == "wallet_getPermissions") {
+        if (method == "wallet_getPermissions" || method == "eth_accounts") {
             return GeckoResult.fromValue(JSONObject().put("resultJson", "[]"))
         }
         val allowed = setOf(

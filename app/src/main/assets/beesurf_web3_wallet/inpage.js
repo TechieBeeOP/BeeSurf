@@ -33,6 +33,9 @@
       if (entry.method === 'eth_requestAccounts' || entry.method === 'eth_accounts') {
         if (Array.isArray(parsed)) {
           currentAccounts = parsed;
+          if (parsed.length > 0) {
+            emit('connect', { chainId: currentChainId });
+          }
           emit('accountsChanged', parsed);
         }
       }
@@ -66,7 +69,7 @@
     request({ method, params } = {}) {
       if (method === 'eth_chainId') return Promise.resolve(currentChainId);
       if (method === 'net_version') return Promise.resolve(String(parseInt(currentChainId, 16) || 1));
-      if (method === 'eth_accounts' && currentAccounts.length > 0) {
+      if (method === 'eth_accounts') {
         return Promise.resolve(currentAccounts);
       }
       const requestId = 'bs_' + (nextId++) + '_' + Date.now();

@@ -78,6 +78,8 @@ import com.example.ui.navigation.AppsPowerToolsOverlay
 import com.example.ui.navigation.BottomGlassNavBar
 import com.example.ui.navigation.CenterActionMenuOverlay
 import com.example.ui.navigation.PowerToolAction
+import com.example.ui.navigation.BrowserMenuItemId
+import com.example.ui.navigation.BrowserToolsMenuOverlay
 import com.example.ui.navigation.TabsPopupOverlay
 import com.example.ui.settings.SettingsScreen
 import com.example.ui.tabs.VerticalTabManagerScreen
@@ -389,7 +391,7 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                         onConsumeAddressFocus = viewModel::consumeSearchFocus,
                         onVisibleBarInsetsChanged = viewModel::updateVisibleBarInsets,
                         getTabWebView = viewModel::getOrCreateActiveTabView,
-                        onOpenProfile = { viewModel.setProfileSheetOpen(true) },
+                        onOpenProfile = { viewModel.toggleBrowserToolsMenu() },
                         onOpenSiteSecurity = { viewModel.setSiteSecurityOpen(true) },
                         onOpenVideoGrabber = viewModel::openVideoGrabberPopup,
                         onToggleBookmark = viewModel::toggleBookmarkForActivePage,
@@ -781,6 +783,84 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                         }
                     )
 
+                    BrowserToolsMenuOverlay(
+                        visible = uiState.isBrowserToolsMenuOpen && uiState.currentScreen == AppScreen.BROWSER,
+                        orderCsv = preferences.browserMenuOrderCsv,
+                        hiddenCsv = preferences.browserMenuHiddenCsv,
+                        canGoBack = activeRenderState?.canGoBack == true,
+                        canGoForward = activeRenderState?.canGoForward == true,
+                        isBookmarked = bookmarks.any { it.url == activeRenderState?.url },
+                        adBlockerEnabled = preferences.adBlockerEnabled,
+                        isDarkMode = preferences.themeModeId != "AURA_LIGHT",
+                        isDesktopMode = uiState.activeTabId in uiState.desktopModeTabIds,
+                        onSaveOrder = viewModel::updateBrowserMenuOrderCsv,
+                        onSaveHidden = viewModel::updateBrowserMenuHiddenCsv,
+                        onBack = viewModel::goBackInActiveTab,
+                        onForward = viewModel::goForwardInActiveTab,
+                        onToggleBookmark = viewModel::toggleBookmarkForActivePage,
+                        onRefresh = viewModel::reloadOrStopActiveTab,
+                        onOpenSettings = { viewModel.navigateTo(AppScreen.SETTINGS) },
+                        onItemClick = { item ->
+                            val currentUrl = activeRenderState?.url.orEmpty()
+                            val activeTab = tabs.firstOrNull { it.id == uiState.activeTabId }
+                            when (item) {
+                                BrowserMenuItemId.INCOGNITO -> viewModel.createNewTab(isPrivate = true, url = "about:blank", navigateToHomeIfBlank = false)
+                                BrowserMenuItemId.CLONE_TAB -> activeTab?.let { viewModel.duplicateTab(it) }
+                                BrowserMenuItemId.BLOCK_ADS -> viewModel.toggleAdBlockerLive()
+                                BrowserMenuItemId.DARK_MODE -> {
+                                    val next = if (preferences.themeModeId == "AURA_LIGHT") "DARK_OBSIDIAN" else "AURA_LIGHT"
+                                    viewModel.updateThemeMode(next)
+                                }
+                                BrowserMenuItemId.DESKTOP_SITE -> viewModel.toggleDesktopModeLive()
+                                BrowserMenuItemId.FIND_IN_PAGE -> viewModel.openFindInPage()
+                                BrowserMenuItemId.TRANSLATE -> if (currentUrl.startsWith("http")) {
+                                    val enc = android.net.Uri.encode(currentUrl)
+                                    viewModel.openUrlOrSearch("https://translate.google.com/translate?sl=auto&tl=bn&u=$enc", openInNewTab = true)
+                                }
+                                BrowserMenuItemId.VIEW_SOURCE -> if (currentUrl.startsWith("http")) {
+                                    viewModel.openUrlOrSearch("view-source:$currentUrl", openInNewTab = true)
+                                }
+                                BrowserMenuItemId.COPY_LINK -> if (currentUrl.isNotBlank()) {
+                                    val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    cm.setPrimaryClip(android.content.ClipData.newPlainText("URL", currentUrl))
+                                    viewModel.showMessage("Link copied")
+                                }
+                                BrowserMenuItemId.COPY_ALL_LINKS -> {
+                                    val allUrls = tabs.map { it.url }.filter { it.startsWith("http") }.joinToString("\n")
+                                    if (allUrls.isNotBlank()) {
+                                        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                        cm.setPrimaryClip(android.content.ClipData.newPlainText("All Tab URLs", allUrls))
+                                        viewModel.showMessage("All tab links copied")
+                                    }
+                                }
+                                BrowserMenuItemId.SHARE_LINK -> if (currentUrl.isNotBlank()) {
+                                    val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(android.content.Intent.EXTRA_TEXT, currentUrl)
+                                    }
+                                    runCatching { context.startActivity(android.content.Intent.createChooser(intent, "Share link")) }
+                                }
+                                BrowserMenuItemId.ADD_BOOKMARK -> viewModel.toggleBookmarkForActivePage()
+                                BrowserMenuItemId.BOOKMARK_ALL -> {
+                                    tabs.filter { it.url.startsWith("http") }.forEach {
+                                        viewModel.addBookmark(it.title.ifBlank { it.url }, it.url, "Tabs")
+                                    }
+                                    viewModel.showMessage("All tabs bookmarked")
+                                }
+                                BrowserMenuItemId.HISTORY -> viewModel.navigateTo(AppScreen.HISTORY)
+                                BrowserMenuItemId.BOOKMARKS -> viewModel.navigateTo(AppScreen.BOOKMARKS)
+                                BrowserMenuItemId.DOWNLOADS -> viewModel.navigateTo(AppScreen.DOWNLOADS)
+                                BrowserMenuItemId.CLEAR_DATA -> viewModel.clearCacheAndCookies(clearCookies = true)
+                                BrowserMenuItemId.ADBLOCK_FILTERS -> viewModel.navigateTo(AppScreen.AD_BLOCKER)
+                                BrowserMenuItemId.SITE_SETTINGS -> viewModel.setSiteSecurityOpen(true)
+                                BrowserMenuItemId.SETTINGS -> viewModel.navigateTo(AppScreen.SETTINGS)
+                                BrowserMenuItemId.ABOUT -> viewModel.navigateTo(AppScreen.SETTINGS)
+                                BrowserMenuItemId.EXIT_BROWSER -> (context as? android.app.Activity)?.finish()
+                            }
+                        },
+                        onDismiss = viewModel::dismissBrowserToolsMenu
+                    )
+
                     TabsPopupOverlay(
                         visible = uiState.isTabsPopupOpen,
                         tabs = tabs,
@@ -800,6 +880,7 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                     )
 
                     val anyNavOverlayOpen = uiState.isActionMenuOpen ||
+                        uiState.isBrowserToolsMenuOpen ||
                         uiState.isTabsPopupOpen ||
                         uiState.isAppsDrawerOpen ||
                         uiState.isAiAssistantOpen ||
