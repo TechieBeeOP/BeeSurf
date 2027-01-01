@@ -17,8 +17,8 @@ android {
     applicationId = "com.aistudio.beesurf.fhuxwg"
     minSdk = 26
     targetSdk = 36
-    versionCode = 40
-    versionName = "5.1.0"
+    versionCode = 41
+    versionName = "5.2.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
