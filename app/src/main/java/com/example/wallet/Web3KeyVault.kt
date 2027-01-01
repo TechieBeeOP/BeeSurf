@@ -309,6 +309,20 @@ class Web3KeyVault(private val context: Context) {
         pinMetaFile.writeText(json.toString())
     }
 
+    fun verifyPinForAction(pin: String): String? {
+        val lockLeft = getLockoutRemainingSeconds()
+        if (lockLeft > 0) return "Too many failed attempts. Wait ${lockLeft}s."
+        return if (verifyPin(pin)) {
+            resetFailedPinAttempts()
+            null
+        } else {
+            recordFailedPinAttempt()
+            val afterLock = getLockoutRemainingSeconds()
+            if (afterLock > 0) "Too many failed attempts. Locked for ${afterLock}s."
+            else "Incorrect PIN"
+        }
+    }
+
     private fun verifyPin(pin: String): Boolean {
         return try {
             val json = JSONObject(pinMetaFile.readText())

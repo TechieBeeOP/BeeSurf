@@ -14,6 +14,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.util.UUID
+import org.json.JSONArray
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.CompletableDeferred
 import org.mozilla.geckoview.WebExtension
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -724,6 +728,16 @@ class GeckoEngineAdapter(
         private const val MEDIA_NATIVE_APP = "beesurf_media"
         private const val WEB3_WALLET_URI = "resource://android/assets/beesurf_web3_wallet/"
         private const val WEB3_NATIVE_APP = "beesurf_web3"
+        private const val COOKIE_SYNC_URI = "resource://android/assets/beesurf_cookie_sync/"
+        private const val COOKIE_NATIVE_APP = "beesurf_cookies"
+
+        private val pendingCookieResults = java.util.concurrent.ConcurrentHashMap<String, CompletableDeferred<JSONObject>>()
+
+        @Volatile
+        private var cookiePort: WebExtension.Port? = null
+
+        @Volatile
+        private var cookiePortReady: CompletableDeferred<WebExtension.Port>? = null
 
         private val pendingDAppResults = java.util.concurrent.ConcurrentHashMap<String, GeckoResult<Any>>()
 
@@ -807,6 +821,90 @@ class GeckoEngineAdapter(
             )
         }
 
+        private fun installBuiltInCookieSync(runtime: GeckoRuntime) {
+            runtime.webExtensionController.installBuiltIn(COOKIE_SYNC_URI).accept(
+                { extension ->
+                    extension?.setMessageDelegate(object : WebExtension.MessageDelegate {
+                        override fun onConnect(port: WebExtension.Port) {
+                            port.setDelegate(object : WebExtension.PortDelegate {
+                                override fun onPortMessage(message: Any, port: WebExtension.Port) {
+                                    val json = message as? JSONObject ?: return
+                                    val reqId = json.optString("requestId")
+                                    if (reqId.isNotBlank()) {
+                                        pendingCookieResults.remove(reqId)?.complete(json)
+                                    }
+                                }
+
+                                override fun onDisconnect(port: WebExtension.Port) {
+                                    if (cookiePort === port) {
+                                        cookiePort = null
+                                    }
+                                }
+                            })
+                            cookiePort = port
+                            cookiePortReady?.complete(port)
+                        }
+                    }, COOKIE_NATIVE_APP)
+                },
+                { error ->
+                    android.util.Log.w("GeckoEngine", "Built-in cookie sync extension install failed", error)
+                }
+            )
+        }
+
+        private suspend fun awaitCookiePort(timeoutMs: Long = 5_000L): WebExtension.Port? {
+            cookiePort?.let { return it }
+            val deferred = cookiePortReady ?: CompletableDeferred<WebExtension.Port>().also { cookiePortReady = it }
+            return withTimeoutOrNull(timeoutMs) { deferred.await() }
+        }
+
+        suspend fun exportAllCookiesJson(timeoutMs: Long = 10_000L): JSONArray? {
+            val port = awaitCookiePort(5_000L) ?: return null
+            val requestId = UUID.randomUUID().toString()
+            val deferred = CompletableDeferred<JSONObject>()
+            pendingCookieResults[requestId] = deferred
+            return try {
+                port.postMessage(
+                    JSONObject().apply {
+                        put("cmd", "export_cookies")
+                        put("requestId", requestId)
+                    }
+                )
+                val res = withTimeoutOrNull(timeoutMs) { deferred.await() }
+                res?.optJSONArray("cookies")
+            } catch (e: Exception) {
+                android.util.Log.w("GeckoEngine", "Cookie export failed", e)
+                null
+            } finally {
+                pendingCookieResults.remove(requestId)
+            }
+        }
+
+        suspend fun importCookiesJson(cookies: JSONArray, timeoutMs: Long = 20_000L): Pair<Int, Int> {
+            val port = awaitCookiePort(5_000L) ?: return 0 to cookies.length()
+            val requestId = UUID.randomUUID().toString()
+            val deferred = CompletableDeferred<JSONObject>()
+            pendingCookieResults[requestId] = deferred
+            return try {
+                port.postMessage(
+                    JSONObject().apply {
+                        put("cmd", "import_cookies")
+                        put("requestId", requestId)
+                        put("cookies", cookies)
+                    }
+                )
+                val res = withTimeoutOrNull(timeoutMs) { deferred.await() }
+                val imported = res?.optInt("imported", 0) ?: 0
+                val failed = res?.optInt("failed", 0) ?: 0
+                imported to failed
+            } catch (e: Exception) {
+                android.util.Log.w("GeckoEngine", "Cookie import failed", e)
+                0 to cookies.length()
+            } finally {
+                pendingCookieResults.remove(requestId)
+            }
+        }
+
         /** GeckoRuntime can only be created once per process. */
         private fun runtime(context: Context): GeckoRuntime {
             return sRuntime ?: synchronized(this) {
@@ -822,6 +920,7 @@ class GeckoEngineAdapter(
                     GeckoAddonManager.attachRuntime(it, ensureDefaultUblock = true)
                     installBuiltInMediaSniffer(it)
                     installBuiltInWeb3Wallet(it)
+                    installBuiltInCookieSync(it)
                 }
             }
         }

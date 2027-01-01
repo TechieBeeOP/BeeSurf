@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -58,6 +59,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -819,8 +821,84 @@ fun SendAssetModal(
                     )
                 }
 
+                var showPinConfirm by remember { mutableStateOf(false) }
+                var confirmPinInput by remember { mutableStateOf("") }
+                var confirmPinError by remember { mutableStateOf<String?>(null) }
+                val sendCtx = androidx.compose.ui.platform.LocalContext.current
+
+                if (showPinConfirm) {
+                    AlertDialog(
+                        onDismissRequest = {
+                            showPinConfirm = false
+                            confirmPinInput = ""
+                            confirmPinError = null
+                        },
+                        containerColor = palette.cardSurface,
+                        titleContentColor = palette.primaryText,
+                        textContentColor = palette.secondaryText,
+                        title = { Text("Confirm Transaction PIN", fontWeight = FontWeight.Bold) },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    "Enter your wallet PIN to send $amountInput ${selectedToken.symbol}.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                OutlinedTextField(
+                                    value = confirmPinInput,
+                                    onValueChange = {
+                                        if (it.length <= 12) {
+                                            confirmPinInput = it
+                                            confirmPinError = null
+                                        }
+                                    },
+                                    label = { Text("Wallet PIN") },
+                                    singleLine = true,
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                if (!confirmPinError.isNullOrBlank()) {
+                                    Text(confirmPinError!!, color = StatusDangerRed, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    val err = com.example.wallet.Web3KeyVault(sendCtx).verifyPinForAction(confirmPinInput)
+                                    if (err == null) {
+                                        showPinConfirm = false
+                                        confirmPinInput = ""
+                                        confirmPinError = null
+                                        onConfirmSend(selectedToken, recipientInput, amountInput)
+                                    } else {
+                                        confirmPinError = err
+                                    }
+                                },
+                                enabled = confirmPinInput.length >= 4,
+                                colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent)
+                            ) {
+                                Text("Confirm & Send")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = {
+                                showPinConfirm = false
+                                confirmPinInput = ""
+                                confirmPinError = null
+                            }) {
+                                Text("Cancel", color = palette.secondaryText)
+                            }
+                        }
+                    )
+                }
+
                 Button(
-                    onClick = { onConfirmSend(selectedToken, recipientInput, amountInput) },
+                    onClick = {
+                        confirmPinInput = ""
+                        confirmPinError = null
+                        showPinConfirm = true
+                    },
                     enabled = isValidRecipient && hasEnoughBalance && !sendTxState.isSending,
                     modifier = Modifier.fillMaxWidth().height(52.dp).testTag("wallet_send_confirm_button"),
                     shape = RoundedCornerShape(16.dp),

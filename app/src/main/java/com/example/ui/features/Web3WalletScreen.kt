@@ -50,6 +50,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -142,6 +143,57 @@ fun Web3WalletScreen(
     var showSendModal by remember { mutableStateOf(false) }
     var activeWalletTab by remember { mutableStateOf("tokens") } // tokens | networks | discover
     var showAllChains by remember { mutableStateOf(true) }
+    var liveUsdPrices by remember {
+        mutableStateOf(
+            mapOf(
+                "USDT" to 1.0,
+                "USDC" to 1.0,
+                "BUSD" to 1.0,
+                "DAI" to 1.0,
+                "FDUSD" to 1.0,
+                "USDE" to 1.0
+            )
+        )
+    }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val url = java.net.URL(
+                    "https://api.coingecko.com/api/v3/simple/price?ids=" +
+                        "ethereum,binancecoin,polygon-ecosystem-token,arbitrum,optimism,avalanche-2,tether,usd-coin,dai,wrapped-bitcoin,solana" +
+                        "&vs_currencies=usd"
+                )
+                val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    requestMethod = "GET"
+                }
+                if (conn.responseCode in 200..299) {
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    val json = org.json.JSONObject(body)
+                    fun px(id: String): Double? = json.optJSONObject(id)?.optDouble("usd")?.takeIf { !it.isNaN() && it > 0.0 }
+                    val updated = buildMap<String, Double> {
+                        put("USDT", px("tether") ?: 1.0)
+                        put("USDC", px("usd-coin") ?: 1.0)
+                        put("DAI", px("dai") ?: 1.0)
+                        put("BUSD", 1.0)
+                        put("FDUSD", 1.0)
+                        put("USDE", 1.0)
+                        px("ethereum")?.let { put("ETH", it); put("WETH", it) }
+                        px("binancecoin")?.let { put("BNB", it); put("WBNB", it) }
+                        px("polygon-ecosystem-token")?.let { put("POL", it); put("MATIC", it) }
+                        px("arbitrum")?.let { put("ARB", it) }
+                        px("optimism")?.let { put("OP", it) }
+                        px("avalanche-2")?.let { put("AVAX", it) }
+                        px("wrapped-bitcoin")?.let { put("WBTC", it); put("BTC", it) }
+                        px("solana")?.let { put("SOL", it) }
+                    }
+                    liveUsdPrices = liveUsdPrices + updated
+                }
+                conn.disconnect()
+            }
+        }
+    }
     var showAddNetworkModal by remember { mutableStateOf(false) }
 
     val activeAccount = walletState.activeAccount
@@ -733,8 +785,21 @@ fun Web3WalletScreen(
                             }
                         }
 
-                        val balanceText = walletState.telemetry?.let { "${it.balanceFormatted} ${it.symbol}" }
-                            ?: if (walletState.isLoadingRpc) "Syncing..." else "0.00 ${activeNetwork.symbol}"
+                        val balanceEntries = if (showAllChains) allChainsTokenEntries.map { it.second } else tokenList
+                        val totalUsd = balanceEntries.sumOf { asset ->
+                            val cleanAmt = asset.formattedBalance
+                                .replace(",", "")
+                                .removePrefix("<")
+                                .trim()
+                                .toDoubleOrNull() ?: 0.0
+                            val unitUsd = liveUsdPrices[asset.symbol.uppercase()] ?: 0.0
+                            cleanAmt * unitUsd
+                        }
+                        val balanceText = if (walletState.isLoadingRpc && balanceEntries.all { (it.formattedBalance.replace(",", "").removePrefix("<").toDoubleOrNull() ?: 0.0) == 0.0 }) {
+                            "Syncing..."
+                        } else {
+                            String.format(java.util.Locale.US, "%.2f USD", totalUsd)
+                        }
 
                         Text(
                             text = balanceText,

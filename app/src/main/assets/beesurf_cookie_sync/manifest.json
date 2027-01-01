@@ -1,0 +1,22 @@
+{
+  "manifest_version": 2,
+  "name": "BeeSurf Cookie Backup",
+  "version": "1.0.0",
+  "description": "Exports and restores browser cookies for encrypted local BeeSurf backups.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "beesurf-cookie-sync@beesurf.local"
+    }
+  },
+  "permissions": [
+    "cookies",
+    "nativeMessaging",
+    "geckoViewAddons",
+    "<all_urls>"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  }
+}

@@ -27,6 +27,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -216,12 +220,38 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
         }
     }
 
-    // SAF launchers for Local Profile JSON Export / Import
+    // SAF launchers & passphrase state for Local Profile JSON Export / Import
+    var pendingExportIncludeLogins by remember { mutableStateOf(false) }
+    var pendingExportPassphrase by remember { mutableStateOf<String?>(null) }
+    var showExportPassphraseDialog by remember { mutableStateOf(false) }
+    var exportPassDraft by remember { mutableStateOf("") }
+    var pendingImportUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var showImportPassphraseDialog by remember { mutableStateOf(false) }
+    var importPassDraft by remember { mutableStateOf("") }
+
     val exportBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) viewModel.exportProfileBackupToUri(uri)
+        if (uri != null) {
+            viewModel.exportProfileBackupToUri(
+                uri = uri,
+                includeLogins = pendingExportIncludeLogins,
+                passphrase = pendingExportPassphrase
+            )
+        }
+        pendingExportPassphrase = null
+        exportPassDraft = ""
     }
     val importBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) viewModel.importProfileBackupFromUri(uri)
+        if (uri != null) {
+            viewModel.isBackupUriEncrypted(uri) { isEncrypted ->
+                if (isEncrypted) {
+                    pendingImportUri = uri
+                    importPassDraft = ""
+                    showImportPassphraseDialog = true
+                } else {
+                    viewModel.importProfileBackupFromUri(uri, null)
+                }
+            }
+        }
     }
 
     // System Voice Search launcher
@@ -1067,8 +1097,86 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                 onPickAvatarPhoto = {
                     avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 },
-                onExportBackupJson = { exportBackupLauncher.launch("beesurf_backup.json") },
+                onExportBackupJson = { includeLogins ->
+                    pendingExportIncludeLogins = includeLogins
+                    if (includeLogins) {
+                        exportPassDraft = ""
+                        showExportPassphraseDialog = true
+                    } else {
+                        pendingExportPassphrase = null
+                        exportBackupLauncher.launch("beesurf_backup.json")
+                    }
+                },
                 onImportBackupJson = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) }
+            )
+        }
+
+        if (showExportPassphraseDialog) {
+            AlertDialog(
+                onDismissRequest = { showExportPassphraseDialog = false },
+                title = { Text("Encrypt Login Backup") },
+                text = {
+                    OutlinedTextField(
+                        value = exportPassDraft,
+                        onValueChange = { exportPassDraft = it },
+                        label = { Text("Backup Passphrase (min 4 chars)") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation()
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = exportPassDraft.length >= 4,
+                        onClick = {
+                            pendingExportPassphrase = exportPassDraft
+                            showExportPassphraseDialog = false
+                            exportBackupLauncher.launch("beesurf_backup.json")
+                        }
+                    ) { Text("Continue") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showExportPassphraseDialog = false }) { Text("Cancel") }
+                }
+            )
+        }
+
+        if (showImportPassphraseDialog) {
+            AlertDialog(
+                onDismissRequest = {
+                    showImportPassphraseDialog = false
+                    pendingImportUri = null
+                },
+                title = { Text("Unlock Encrypted Backup") },
+                text = {
+                    OutlinedTextField(
+                        value = importPassDraft,
+                        onValueChange = { importPassDraft = it },
+                        label = { Text("Backup Passphrase") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation()
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = importPassDraft.isNotBlank(),
+                        onClick = {
+                            val targetUri = pendingImportUri
+                            val pass = importPassDraft
+                            showImportPassphraseDialog = false
+                            pendingImportUri = null
+                            importPassDraft = ""
+                            if (targetUri != null) {
+                                viewModel.importProfileBackupFromUri(targetUri, pass)
+                            }
+                        }
+                    ) { Text("Restore") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        showImportPassphraseDialog = false
+                        pendingImportUri = null
+                    }) { Text("Cancel") }
+                }
             )
         }
 

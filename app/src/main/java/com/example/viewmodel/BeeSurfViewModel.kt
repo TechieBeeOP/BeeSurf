@@ -1219,29 +1219,65 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    // --- Profile Local JSON Backup ---
+    // --- Profile Local JSON Backup (with optional encrypted login cookies) ---
 
-    fun exportProfileBackupToUri(uri: Uri) {
+    fun isBackupUriEncrypted(uri: Uri, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val encrypted = try {
+                val raw = app.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                com.example.data.repository.BackupCrypto.isEncryptedEnvelope(raw)
+            } catch (_: Exception) {
+                false
+            }
+            kotlinx.coroutines.withContext(Dispatchers.Main) {
+                onResult(encrypted)
+            }
+        }
+    }
+
+    fun exportProfileBackupToUri(uri: Uri, includeLogins: Boolean = false, passphrase: String? = null) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val json = repository.exportLocalBackupJson()
+                val cookies = if (includeLogins) {
+                    GeckoEngineAdapter.exportAllCookiesJson()
+                } else {
+                    null
+                }
+                val json = repository.exportLocalBackupJson(
+                    cookies = cookies,
+                    passphrase = if (includeLogins) passphrase else null
+                )
                 app.contentResolver.openOutputStream(uri)?.use { out ->
                     out.write(json.toByteArray(Charsets.UTF_8))
                 }
-                showMessage("Local profile backup exported")
+                val msg = if (includeLogins && cookies != null) {
+                    "Encrypted backup exported (${cookies.length()} cookies saved)"
+                } else if (includeLogins) {
+                    "Encrypted backup exported (no GeckoView cookies found yet)"
+                } else {
+                    "Local profile backup exported"
+                }
+                showMessage(msg)
             } catch (e: Exception) {
                 showMessage("Export failed: ${e.message}")
             }
         }
     }
 
-    fun importProfileBackupFromUri(uri: Uri) {
+    fun importProfileBackupFromUri(uri: Uri, passphrase: String? = null) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val raw = app.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                     ?: throw IllegalStateException("Empty file")
-                val count = repository.importLocalBackupJson(raw)
-                showMessage("Restored profile preferences and $count bookmarks")
+                val summary = repository.importLocalBackupJson(raw, passphrase)
+                var cookieMsg = ""
+                if (summary.cookies != null && summary.cookies.length() > 0) {
+                    val (imported, failed) = GeckoEngineAdapter.importCookiesJson(summary.cookies)
+                    cookieMsg = ", $imported logins/cookies restored" + if (failed > 0) " ($failed skipped)" else ""
+                }
+                showMessage(
+                    "Restored settings, ${summary.bookmarksRestored} bookmarks, ${summary.speedDialRestored} shortcuts$cookieMsg"
+                )
             } catch (e: Exception) {
                 showMessage("Import failed: ${e.message}")
             }

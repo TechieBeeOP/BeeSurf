@@ -621,10 +621,11 @@ fun ProfileAndBackupSheet(
     onDismiss: () -> Unit,
     onSaveProfileName: (String) -> Unit,
     onPickAvatarPhoto: () -> Unit,
-    onExportBackupJson: () -> Unit,
+    onExportBackupJson: (includeLogins: Boolean) -> Unit,
     onImportBackupJson: () -> Unit
 ) {
     var draftName by remember(preferences.profileName) { mutableStateOf(preferences.profileName) }
+    var includeLogins by remember { mutableStateOf(true) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -686,12 +687,29 @@ fun ProfileAndBackupSheet(
 
             HorizontalDivider()
             Text(
-                text = "Device-Only Storage (Room + DataStore): Export or restore bookmarks, Speed Dial, and glass settings as a local JSON file (wallet keys are never exported).",
+                text = "Device-Only Storage: Export or restore bookmarks, Speed Dial, privacy toggles, and settings. Enable logins to include encrypted site cookies (wallet keys are never exported).",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { includeLogins = !includeLogins }
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Include Logged-in Sites (Encrypted)",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Switch(
+                    checked = includeLogins,
+                    onCheckedChange = { includeLogins = it }
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(onClick = onExportBackupJson, modifier = Modifier.weight(1f)) {
+                OutlinedButton(onClick = { onExportBackupJson(includeLogins) }, modifier = Modifier.weight(1f)) {
                     SolarLineDuotoneIcon(
                         kind = SolarIconKind.UPLOAD,
                         tint = MaterialTheme.colorScheme.primary,

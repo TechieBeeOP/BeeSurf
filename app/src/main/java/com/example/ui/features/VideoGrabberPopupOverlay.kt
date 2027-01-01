@@ -223,6 +223,7 @@ fun VideoGrabberPopupOverlay(
                         .testTag("video_grabber_popup"),
                     shape = RoundedCornerShape(26.dp),
                     tone = GlassTone.OBSIDIAN_PANEL,
+                    solidSurfaceAlpha = 0.94f,
                     elevation = 24.dp,
                     borderWidth = 1.25.dp
                 ) {

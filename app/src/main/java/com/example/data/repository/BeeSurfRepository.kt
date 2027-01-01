@@ -110,17 +110,27 @@ class BeeSurfRepository(
     suspend fun upsertSitePermission(permission: SitePermissionEntity) = db.sitePermissionDao().upsert(permission)
     suspend fun deleteSitePermission(host: String) = db.sitePermissionDao().deleteByHost(host)
 
+    data class BackupImportSummary(
+        val bookmarksRestored: Int,
+        val speedDialRestored: Int,
+        val cookies: JSONArray?
+    )
+
     /**
-     * Exports local profile settings, speed dial, and bookmarks as JSON (strictly excludes private wallet keys).
+     * Exports local profile settings, privacy toggles, speed dial, bookmarks, and optional
+     * encrypted login cookies as JSON (strictly excludes private wallet keys).
      */
-    suspend fun exportLocalBackupJson(): String {
+    suspend fun exportLocalBackupJson(
+        cookies: JSONArray? = null,
+        passphrase: String? = null
+    ): String {
         val prefs: UserPreferences = preferences.preferencesFlow.first()
         val dialItems = speedDial.first()
         val bookmarkItems = bookmarks.first()
 
         val root = JSONObject().apply {
             put("app", "BeeSurf")
-            put("schemaVersion", 1)
+            put("schemaVersion", if (cookies != null) 2 else 1)
             put("exportedAt", System.currentTimeMillis())
             put("profile", JSONObject().apply {
                 put("profileName", prefs.profileName)
@@ -153,16 +163,39 @@ class BeeSurfRepository(
                     })
                 }
             })
+            if (cookies != null) {
+                put("cookies", cookies)
+            }
         }
-        return root.toString(2)
+        val plain = root.toString(2)
+        return if (!passphrase.isNullOrBlank()) {
+            BackupCrypto.encryptJson(plain, passphrase)
+        } else {
+            plain
+        }
     }
 
-    suspend fun importLocalBackupJson(rawJson: String): Int {
-        val root = JSONObject(rawJson)
+    suspend fun importLocalBackupJson(rawJson: String, passphrase: String? = null): BackupImportSummary {
+        val decodedJson = if (BackupCrypto.isEncryptedEnvelope(rawJson)) {
+            if (passphrase.isNullOrBlank()) {
+                throw IllegalArgumentException("Passphrase required for encrypted backup")
+            }
+            try {
+                BackupCrypto.decryptEnvelope(rawJson, passphrase)
+            } catch (_: Exception) {
+                throw IllegalArgumentException("Wrong passphrase or corrupted backup file")
+            }
+        } else {
+            rawJson
+        }
+
+        val root = JSONObject(decodedJson)
         if (root.optString("app") != "BeeSurf") {
             throw IllegalArgumentException("File is not a valid BeeSurf backup")
         }
-        var importedCount = 0
+        var bookmarksRestored = 0
+        var speedDialRestored = 0
+
         root.optJSONObject("profile")?.let { profile ->
             profile.optString("profileName").takeIf { it.isNotBlank() }?.let { preferences.updateProfileName(it) }
             if (profile.has("glassTranslucency")) preferences.updateGlassTranslucency(profile.optDouble("glassTranslucency", 0.62).toFloat())
@@ -171,7 +204,28 @@ class BeeSurfRepository(
             profile.optString("accentColorId").takeIf { it.isNotBlank() }?.let { preferences.updateAccentColor(it) }
             profile.optString("searchEngineId").takeIf { it.isNotBlank() }?.let { preferences.updateSearchEngine(it) }
             profile.optString("speedDialLayout").takeIf { it.isNotBlank() }?.let { preferences.updateSpeedDialLayout(it) }
+            if (profile.has("adBlockerEnabled")) preferences.updateAdBlockerEnabled(profile.optBoolean("adBlockerEnabled", true))
+            if (profile.has("httpsOnlyEnabled")) preferences.updateHttpsOnlyEnabled(profile.optBoolean("httpsOnlyEnabled", true))
+            if (profile.has("doNotTrackEnabled")) preferences.updateDoNotTrackEnabled(profile.optBoolean("doNotTrackEnabled", true))
         }
+
+        val existingDialUrls = speedDial.first().map { it.url.trim().lowercase() }.toMutableSet()
+        root.optJSONArray("speedDial")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val url = obj.optString("url").trim()
+                if ((url.startsWith("http://") || url.startsWith("https://")) && existingDialUrls.add(url.lowercase())) {
+                    addSpeedDial(
+                        title = obj.optString("title").ifBlank { url },
+                        url = url,
+                        iconKey = obj.optString("iconKey").ifBlank { "globe" },
+                        sortOrder = obj.optInt("sortOrder", i)
+                    )
+                    speedDialRestored++
+                }
+            }
+        }
+
         root.optJSONArray("bookmarks")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
@@ -182,11 +236,16 @@ class BeeSurfRepository(
                         url = url,
                         folder = obj.optString("folder").ifBlank { "Imported" }
                     )
-                    importedCount++
+                    bookmarksRestored++
                 }
             }
         }
-        return importedCount
+
+        return BackupImportSummary(
+            bookmarksRestored = bookmarksRestored,
+            speedDialRestored = speedDialRestored,
+            cookies = root.optJSONArray("cookies")
+        )
     }
 
     private fun defaultAdFilterRules(): List<FilterRuleEntity> = listOf(
