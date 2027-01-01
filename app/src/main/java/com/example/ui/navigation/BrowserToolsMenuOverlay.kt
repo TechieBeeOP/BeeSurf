@@ -175,7 +175,7 @@ fun BrowserToolsMenuOverlay(
                 visible = visible,
                 enter = scaleIn(
                     initialScale = 0.90f,
-                    transformOrigin = TransformOrigin(0.08f, 0.0f),
+                    transformOrigin = TransformOrigin(0.92f, 0.0f),
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioMediumBouncy,
                         stiffness = Spring.StiffnessMedium
@@ -183,13 +183,13 @@ fun BrowserToolsMenuOverlay(
                 ) + fadeIn(tween(150)),
                 exit = scaleOut(
                     targetScale = 0.92f,
-                    transformOrigin = TransformOrigin(0.08f, 0.0f),
+                    transformOrigin = TransformOrigin(0.92f, 0.0f),
                     animationSpec = tween(120)
                 ) + fadeOut(tween(120)),
                 modifier = Modifier
-                    .align(Alignment.TopStart)
+                    .align(Alignment.TopEnd)
                     .statusBarsPadding()
-                    .padding(top = 46.dp, start = 10.dp, end = 16.dp, bottom = 84.dp)
+                    .padding(top = 46.dp, start = 16.dp, end = 10.dp, bottom = 84.dp)
             ) {
                 LiquidGlassSurface(
                     modifier = Modifier

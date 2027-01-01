@@ -231,9 +231,23 @@ class GeckoEngineAdapter(
         tabs[tabId]?.session?.stop()
     }
 
-    // ---- Later steps (not implemented yet) ----
-    override fun findInPage(tabId: String, query: String, forward: Boolean) = Unit
-    override fun clearFindInPage(tabId: String) = Unit
+    override fun findInPage(tabId: String, query: String, forward: Boolean) {
+        val session = tabs[tabId]?.session ?: return
+        if (query.isBlank()) {
+            runCatching { session.finder.clear() }
+            return
+        }
+        runCatching {
+            val flags = if (forward) 0 else GeckoSession.FINDER_FIND_BACKWARDS
+            session.finder.displayFlags =
+                GeckoSession.FINDER_DISPLAY_HIGHLIGHT_ALL or GeckoSession.FINDER_DISPLAY_DIM_PAGE
+            session.finder.find(query, flags)
+        }
+    }
+
+    override fun clearFindInPage(tabId: String) {
+        runCatching { tabs[tabId]?.session?.finder?.clear() }
+    }
     override fun scanActivePageMedia(tabId: String) {
         lastActiveTabId = tabId
         // Allow re-emitting URLs on manual scan

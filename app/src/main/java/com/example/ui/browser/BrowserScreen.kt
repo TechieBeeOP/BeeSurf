@@ -209,7 +209,7 @@ fun BrowserScreen(
     // Keep top inset stable so scrolling never resizes the web viewport or causes jump/stick loops;
     // the floating bottom bar overlays cleanly and slides away smoothly without relayout jitter.
     val compactStatusTopDp = (statusBarHeightDp - 16).coerceAtLeast(18)
-    val effectiveTopInsetDp = compactStatusTopDp + (if (pinnedExtensions.isNotEmpty() && !isEditingUrl) 76 else 44)
+    val effectiveTopInsetDp = 0
     val effectiveBottomInsetDp = 0
 
     LaunchedEffect(activeTab?.id, effectiveTopInsetDp, effectiveBottomInsetDp) {
@@ -309,53 +309,75 @@ fun BrowserScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Floating Circular Profile Avatar (or Private Mode indicator)
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .border(
-                                width = 1.4.dp,
-                                color = when {
-                                    activeTab?.isPrivate == true -> Color(0xFFA78BFA)
-                                    chromeIsDark -> GlassWhite.copy(alpha = 0.62f)
-                                    else -> Color(0xFF0F172A).copy(alpha = 0.20f)
-                                },
-                                shape = CircleShape
-                            )
-                            .testTag("browser_profile_avatar")
-                            .clickable(role = Role.Button, onClick = onOpenProfile),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (activeTab?.isPrivate == true) {
-                            Box(
+                    // 1DM-style Floating Video Grabber Trigger with Live Crimson Count Badge
+                    if (!isEditingUrl) {
+                        val badgeScale by animateFloatAsState(
+                            targetValue = if (detectedMediaCount > 0) 1f else 0f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            ),
+                            label = "grabber_badge_scale"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .testTag("browser_video_grabber_badge"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            LiquidGlassSurface(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color(0xFF2D225A).copy(alpha = 0.85f)),
-                                contentAlignment = Alignment.Center
+                                    .size(36.dp)
+                                    .clickable(role = Role.Button, onClick = onOpenVideoGrabber),
+                                shape = CircleShape,
+                                tone = GlassTone.FROSTED_DARK,
+                                elevation = 10.dp,
+                                borderWidth = 1.15.dp
                             ) {
-                                SolarLineDuotoneIcon(
-                                    kind = SolarIconKind.PRIVATE_TAB,
-                                    tint = Color(0xFFDDD6FE),
-                                    contentDescription = "Private browsing active",
-                                    size = 22.dp,
-                                    strokeWidth = 1.5.dp
-                                )
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    SolarLineDuotoneIcon(
+                                        kind = SolarIconKind.DOWNLOADS,
+                                        tint = when {
+                                            detectedMediaCount > 0 -> if (chromeIsDark) GlassWhite else Color(0xFF0F172A)
+                                            chromeIsDark -> GlassWhite.copy(alpha = 0.65f)
+                                            else -> Color(0xFF475569)
+                                        },
+                                        contentDescription = stringResource(R.string.cd_video_grabber_badge),
+                                        size = 21.dp,
+                                        strokeWidth = 1.6.dp
+                                    )
+                                }
                             }
-                        } else if (preferences.profileAvatarUri.isNotBlank()) {
-                            AsyncImage(
-                                model = preferences.profileAvatarUri,
-                                contentDescription = stringResource(R.string.cd_profile_avatar),
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_default_avatar_1796185646792),
-                                contentDescription = stringResource(R.string.cd_profile_avatar),
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
+                            if (detectedMediaCount > 0) {
+                                val badgeText = if (detectedMediaCount > 99) "99+" else detectedMediaCount.toString()
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 2.dp, y = (-2).dp)
+                                        .scale(badgeScale)
+                                        .widthIn(min = 21.dp)
+                                        .height(21.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFE53935))
+                                        .border(1.2.dp, Color.White.copy(alpha = 0.92f), CircleShape)
+                                        .padding(horizontal = 5.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = badgeText,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 10.5.sp,
+                                            fontFamily = JetBrainsMono
+                                        ),
+                                        color = Color.White,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -541,77 +563,57 @@ fun BrowserScreen(
                         }
                     }
 
-                    // 1DM-style Floating Video Grabber Trigger with Live Crimson Count Badge
-                    if (!isEditingUrl) {
-                        val badgeScale by animateFloatAsState(
-                            targetValue = if (detectedMediaCount > 0) 1f else 0f,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessMedium
-                            ),
-                            label = "grabber_badge_scale"
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .testTag("browser_video_grabber_badge"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            LiquidGlassSurface(
+
+                    // Floating Circular Profile Avatar (or Private Mode indicator)
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .border(
+                                width = 1.4.dp,
+                                color = when {
+                                    activeTab?.isPrivate == true -> Color(0xFFA78BFA)
+                                    chromeIsDark -> GlassWhite.copy(alpha = 0.62f)
+                                    else -> Color(0xFF0F172A).copy(alpha = 0.20f)
+                                },
+                                shape = CircleShape
+                            )
+                            .testTag("browser_profile_avatar")
+                            .clickable(role = Role.Button, onClick = onOpenProfile),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (activeTab?.isPrivate == true) {
+                            Box(
                                 modifier = Modifier
-                                    .size(36.dp)
-                                    .clickable(role = Role.Button, onClick = onOpenVideoGrabber),
-                                shape = CircleShape,
-                                tone = GlassTone.FROSTED_DARK,
-                                elevation = 10.dp,
-                                borderWidth = 1.15.dp
+                                    .fillMaxSize()
+                                    .background(Color(0xFF2D225A).copy(alpha = 0.85f)),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    SolarLineDuotoneIcon(
-                                        kind = SolarIconKind.DOWNLOADS,
-                                        tint = when {
-                                            detectedMediaCount > 0 -> if (chromeIsDark) GlassWhite else Color(0xFF0F172A)
-                                            chromeIsDark -> GlassWhite.copy(alpha = 0.65f)
-                                            else -> Color(0xFF475569)
-                                        },
-                                        contentDescription = stringResource(R.string.cd_video_grabber_badge),
-                                        size = 21.dp,
-                                        strokeWidth = 1.6.dp
-                                    )
-                                }
+                                SolarLineDuotoneIcon(
+                                    kind = SolarIconKind.PRIVATE_TAB,
+                                    tint = Color(0xFFDDD6FE),
+                                    contentDescription = "Private browsing active",
+                                    size = 22.dp,
+                                    strokeWidth = 1.5.dp
+                                )
                             }
-                            if (detectedMediaCount > 0) {
-                                val badgeText = if (detectedMediaCount > 99) "99+" else detectedMediaCount.toString()
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .offset(x = 2.dp, y = (-2).dp)
-                                        .scale(badgeScale)
-                                        .widthIn(min = 21.dp)
-                                        .height(21.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFFE53935))
-                                        .border(1.2.dp, Color.White.copy(alpha = 0.92f), CircleShape)
-                                        .padding(horizontal = 5.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = badgeText,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 10.5.sp,
-                                            fontFamily = JetBrainsMono
-                                        ),
-                                        color = Color.White,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
+                        } else if (preferences.profileAvatarUri.isNotBlank()) {
+                            AsyncImage(
+                                model = preferences.profileAvatarUri,
+                                contentDescription = stringResource(R.string.cd_profile_avatar),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Image(
+                                painter = painterResource(id = R.drawable.img_default_avatar_1796185646792),
+                                contentDescription = stringResource(R.string.cd_profile_avatar),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
                         }
                     }
+
                 }
 
                 // Floating slim progress bar directly beneath the glass address bar
