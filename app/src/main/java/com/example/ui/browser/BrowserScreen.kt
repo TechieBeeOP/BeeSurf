@@ -208,7 +208,7 @@ fun BrowserScreen(
     }
     // Keep top inset stable so scrolling never resizes the web viewport or causes jump/stick loops;
     // the floating bottom bar overlays cleanly and slides away smoothly without relayout jitter.
-    val effectiveTopInsetDp = statusBarHeightDp + (if (pinnedExtensions.isNotEmpty() && !isEditingUrl) 94 else 62)
+    val effectiveTopInsetDp = statusBarHeightDp + (if (pinnedExtensions.isNotEmpty() && !isEditingUrl) 82 else 50)
     val effectiveBottomInsetDp = 0
 
     LaunchedEffect(activeTab?.id, effectiveTopInsetDp, effectiveBottomInsetDp) {
@@ -302,7 +302,7 @@ fun BrowserScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(horizontal = 12.dp, vertical = 3.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -312,7 +312,7 @@ fun BrowserScreen(
                     // Floating Circular Profile Avatar (or Private Mode indicator)
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
                             .border(
                                 width = 1.4.dp,
@@ -363,8 +363,8 @@ fun BrowserScreen(
                     LiquidGlassSurface(
                         modifier = Modifier
                             .weight(1f)
-                            .height(50.dp),
-                        shape = RoundedCornerShape(25.dp),
+                            .height(42.dp),
+                        shape = RoundedCornerShape(21.dp),
                         tone = GlassTone.FROSTED_DARK,
                         elevation = 10.dp,
                         borderWidth = 1.15.dp

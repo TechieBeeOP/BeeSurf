@@ -33,6 +33,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -585,6 +587,7 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                         onResume = viewModel.downloadManager::resumeDownload,
                         onCancel = viewModel.downloadManager::cancelDownload,
                         onDelete = viewModel.downloadManager::deleteDownloadRecord,
+                        onDeleteWithOption = viewModel.downloadManager::deleteDownloadRecord,
                         onOpenFile = { entity ->
                             if (!viewModel.downloadManager.openDownloadedFile(entity)) {
                                 viewModel.showMessage("No compatible viewer app found for ${entity.fileName}")
@@ -718,7 +721,7 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                                     viewModel.openAiAssistant(AiAssistantMode.MUSE)
                                 }
                                 ActionMenuItemType.BROWSER_MENU -> {
-                                    viewModel.openAppsPowerToolsFromQuickActions()
+                                    viewModel.hideBrowserChrome()
                                 }
                             }
                         }
@@ -828,6 +831,22 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                         },
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
+
+                    if (uiState.currentScreen == AppScreen.BROWSER && !uiState.isBrowserChromeVisible && !anyNavOverlayOpen) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(28.dp)
+                                .pointerInput(Unit) {
+                                    detectVerticalDragGestures { _, dragAmount ->
+                                        if (dragAmount < -18f) {
+                                            viewModel.showBrowserChrome()
+                                        }
+                                    }
+                                }
+                        )
+                    }
                 }
             }
 

@@ -367,13 +367,17 @@ class DownloadManagerEngine(
         }
     }
 
-    fun deleteDownloadRecord(id: String) {
+    fun deleteDownloadRecord(id: String) = deleteDownloadRecord(id, deleteFile = true)
+
+    fun deleteDownloadRecord(id: String, deleteFile: Boolean) {
         stopJob(id)
         transferMetaById.remove(id)
         scope.launch {
-            val item = repository.getDownload(id)
-            if (item != null && item.localPath.isNotBlank()) {
-                deleteStoredTarget(item.localPath)
+            if (deleteFile) {
+                val item = repository.getDownload(id)
+                if (item != null && item.localPath.isNotBlank()) {
+                    deleteStoredTarget(item.localPath)
+                }
             }
             repository.deleteDownload(id)
         }

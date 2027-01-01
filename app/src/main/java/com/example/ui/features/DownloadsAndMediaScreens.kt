@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -140,6 +141,7 @@ fun DownloadsScreen(
     onResume: (String) -> Unit,
     onCancel: (String) -> Unit,
     onDelete: (String) -> Unit,
+    onDeleteWithOption: (id: String, deleteFile: Boolean) -> Unit = { id, _ -> onDelete(id) },
     onOpenFile: (DownloadEntity) -> Unit,
     onShareFile: (DownloadEntity) -> Unit,
     onUpdateMaxConcurrent: (Int) -> Unit = {},
@@ -157,6 +159,8 @@ fun DownloadsScreen(
     val accent = LocalGlassStyle.current.accentColor
     var selectedTab by remember { mutableStateOf(DownloadStatusTab.ALL) }
     var selectedType by remember { mutableStateOf(DownloadTypeFilter.EVERYTHING) }
+    var showClearFinishedDialog by remember { mutableStateOf(false) }
+    var deleteFinishedFilesToo by remember { mutableStateOf(false) }
     var sortMode by remember { mutableStateOf(DownloadSortMode.NEWEST) }
     var showAddDialog by remember { mutableStateOf(false) }
     var showLeftMenuDrawer by remember { mutableStateOf(false) }
@@ -368,8 +372,8 @@ fun DownloadsScreen(
                                     text = { Text("Clear finished records", color = StatusDangerRed) },
                                     onClick = {
                                         showOverflowMenu = false
-                                        downloads.filter { it.status == DownloadStatus.COMPLETED }
-                                            .forEach { onDelete(it.id) }
+                                        deleteFinishedFilesToo = false
+                                        showClearFinishedDialog = true
                                     }
                                 )
                                 HorizontalDivider(color = Color(0xFF0F172A).copy(alpha = 0.10f))
@@ -616,6 +620,65 @@ fun DownloadsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showAddDialog = false }) { Text("Cancel", color = LightTextSecondary) }
+            }
+        )
+    }
+
+    if (showClearFinishedDialog) {
+        val finishedList = downloads.filter { it.status == DownloadStatus.COMPLETED }
+        AlertDialog(
+            onDismissRequest = { showClearFinishedDialog = false },
+            containerColor = Color.White,
+            title = {
+                Text(
+                    text = "Confirm!",
+                    color = LightTextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = "Delete finished downloads (${finishedList.size}) from BeeSurf list?",
+                        color = Color(0xFF475569),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { deleteFinishedFilesToo = !deleteFinishedFilesToo }
+                            .padding(vertical = 4.dp)
+                    ) {
+                        Checkbox(
+                            checked = deleteFinishedFilesToo,
+                            onCheckedChange = { deleteFinishedFilesToo = it }
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Delete file(s) from storage as well",
+                            color = LightTextPrimary,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearFinishedDialog = false }) {
+                    Text("NO", color = accent, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearFinishedDialog = false
+                        finishedList.forEach { item ->
+                            onDeleteWithOption(item.id, deleteFinishedFilesToo)
+                        }
+                    }
+                ) {
+                    Text("DELETE", color = StatusDangerRed, fontWeight = FontWeight.Bold)
+                }
             }
         )
     }

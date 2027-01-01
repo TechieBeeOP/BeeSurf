@@ -100,6 +100,7 @@ class GeckoEngineAdapter(
     // Runs after all properties above are initialised
     init {
         snifferReady = { tabs.forEach { (id, handle) -> attachSniffer(handle.session, id) } }
+        web3Ready = { tabs.forEach { (id, handle) -> attachWeb3Bridge(handle.session, id) } }
         // Warm up Gecko and its add-ons at app start, so heavy extensions (MetaMask)
         // have time to start their background page before the user opens them.
         Handler(Looper.getMainLooper()).post { runCatching { runtime(context) } }
@@ -295,6 +296,7 @@ class GeckoEngineAdapter(
             session.open(runtime(context))
             GeckoAddonManager.attachSession(session)
             attachSniffer(session, tabId)
+            attachWeb3Bridge(session, tabId)
             handle.view.releaseSession()
             handle.view.setSession(session)
             applyDesktopMode(tabId, reloadAfter = false)
@@ -344,6 +346,7 @@ class GeckoEngineAdapter(
                         val allowed = setOf(
                             "eth_requestAccounts",
                             "eth_accounts",
+                            "wallet_requestPermissions",
                             "personal_sign",
                             "eth_signTypedData_v4",
                             "wallet_switchEthereumChain",
@@ -700,6 +703,9 @@ class GeckoEngineAdapter(
         private var web3Extension: WebExtension? = null
 
         @Volatile
+        private var web3Ready: (() -> Unit)? = null
+
+        @Volatile
         private var mediaCandidateListener: ((JSONObject) -> Unit)? = null
 
         @Volatile
@@ -752,6 +758,7 @@ class GeckoEngineAdapter(
             runtime.webExtensionController.installBuiltIn(WEB3_WALLET_URI).accept(
                 { extension ->
                     web3Extension = extension
+                    web3Ready?.invoke()
                 },
                 { error ->
                     android.util.Log.w("GeckoEngine", "Built-in Web3 wallet extension install failed", error)

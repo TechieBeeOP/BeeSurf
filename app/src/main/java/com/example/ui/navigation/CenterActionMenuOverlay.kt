@@ -153,8 +153,8 @@ fun CenterActionMenuOverlay(
             ),
             QuickActionCardSpec(
                 type = ActionMenuItemType.BROWSER_MENU,
-                title = "Browser Menu",
-                subtitle = "All Tools",
+                title = "Hide Bar",
+                subtitle = "Swipe up",
                 icon = SolarIconKind.MENU_LINES,
                 badgeLightBg = Color(0xFFFEF3C7),
                 badgeLightBorder = Color(0xFFFDE68A),

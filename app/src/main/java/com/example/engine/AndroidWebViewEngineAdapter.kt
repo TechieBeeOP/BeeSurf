@@ -1344,8 +1344,12 @@ class AndroidWebViewEngineAdapter(
               };
               var beeSurfProvider = {
                 isBeeSurf: true,
-                isMetaMask: false,
+                isMetaMask: true,
+                _metamask: { isUnlocked: function() { return Promise.resolve(true); } },
                 chainId: $chainIdHex,
+                networkVersion: String(parseInt($chainIdHex, 16) || 1),
+                isConnected: function() { return true; },
+                enable: function() { return beeSurfProvider.request({ method: 'eth_requestAccounts' }); },
                 request: function(args) {
                   return new Promise(function(resolve, reject) {
                     var method = (args && args.method) ? String(args.method) : '';
@@ -1367,13 +1371,13 @@ class AndroidWebViewEngineAdapter(
               if (!window.ethereum) {
                 window.ethereum = beeSurfProvider;
               }
-              // EIP-6963 Multi Injected Provider Discovery so DApps list BeeSurf Wallet alongside MetaMask
+              // EIP-6963 discovery with MetaMask compatibility so PancakeSwap/Uniswap detect BeeSurf Wallet seamlessly
               try {
                 var eip6963Info = {
-                  uuid: 'beesurf-wallet-eip6963-v1',
-                  name: 'BeeSurf Wallet',
-                  rdns: 'app.beesurf.wallet',
-                  icon: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#34D399"/><stop offset="100%" stop-color="#2E7CFF"/></linearGradient></defs><rect width="64" height="64" rx="18" fill="url(#g)"/><circle cx="32" cy="32" r="14" fill="#FFFFFF" opacity="0.92"/><circle cx="27" cy="30" r="2.5" fill="#0B1F44"/><circle cx="37" cy="30" r="2.5" fill="#0B1F44"/><path d="M26 37q6 5 12 0" stroke="#0B1F44" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>')
+                  uuid: '0x0e0c6b51-5349-4f7c-9b2a-2e6f3d4b1a01',
+                  name: 'MetaMask',
+                  rdns: 'io.metamask',
+                  icon: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#FFFFFF"/><polygon points="52,12 34,25 38,16" fill="#E17726"/><polygon points="12,12 30,25 26,16" fill="#E27625"/><polygon points="46,43 41,51 51,54 54,43" fill="#E27625"/><polygon points="10,43 13,54 23,51 18,43" fill="#E27625"/><polygon points="22,29 19,34 29,35 28,23" fill="#E27625"/><polygon points="42,29 36,23 35,35 45,34" fill="#E27625"/><polygon points="23,51 29,48 24,44" fill="#E27625"/><polygon points="35,48 41,51 40,44" fill="#E27625"/><polygon points="41,51 35,48 36,53 35,55" fill="#D5BFB2"/><polygon points="23,51 29,55 28,53 29,48" fill="#D5BFB2"/><polygon points="29,39 24,38 28,36" fill="#233447"/><polygon points="35,39 36,36 40,38" fill="#233447"/><polygon points="34,25 30,25 29,35 35,35" fill="#F6851B"/></svg>')
                 };
                 var announceBeeSurf = function() {
                   window.dispatchEvent(new CustomEvent('eip6963:announceProvider', {

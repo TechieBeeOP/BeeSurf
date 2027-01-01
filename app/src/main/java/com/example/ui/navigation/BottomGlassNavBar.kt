@@ -175,14 +175,14 @@ fun BottomGlassNavBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
+                .padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 2.dp),
             contentAlignment = Alignment.Center
         ) {
             Box(
                 modifier = Modifier
                     .widthIn(max = 520.dp)
                     .fillMaxWidth()
-                    .height(66.dp)
+                    .height(60.dp)
                     .clip(navCapsuleShape)
                     .then(
                         if (hazeState != null) {

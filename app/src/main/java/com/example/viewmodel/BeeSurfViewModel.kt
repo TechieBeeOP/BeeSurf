@@ -1823,6 +1823,10 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
                 val arrJson = JSONArray().put(activeAcc.evmAddress).toString()
                 engine.resolveDAppRequest(req.tabId, req.requestId, arrJson, null)
             }
+            "wallet_requestPermissions" -> {
+                val perm = JSONArray().put(JSONObject().put("parentCapability", "eth_accounts")).toString()
+                engine.resolveDAppRequest(req.tabId, req.requestId, perm, null)
+            }
             "wallet_switchEthereumChain" -> {
                 val targetHex = runCatching {
                     JSONArray(req.payloadPreview).optJSONObject(0)?.optString("chainId").orEmpty()
@@ -1957,6 +1961,14 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
             repository.preferences.updateHiddenWeb3TokenIds("")
             showMessage("Hidden tokens restored")
         }
+    }
+
+    fun hideBrowserChrome() {
+        _uiState.update { it.copy(isActionMenuOpen = false, isBrowserChromeVisible = false) }
+    }
+
+    fun showBrowserChrome() {
+        _uiState.update { it.copy(isBrowserChromeVisible = true) }
     }
 
     fun rejectDAppRequest() {
