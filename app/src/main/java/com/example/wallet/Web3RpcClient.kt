@@ -28,11 +28,12 @@ data class Web3Network(
     val defaultRpcUrl: String,
     val explorerBaseUrl: String,
     val explorerTxBaseUrl: String,
-    val isTestnet: Boolean = false
+    val isTestnet: Boolean = false,
+    val isCustom: Boolean = false
 )
 
 object SupportedWeb3Networks {
-    val all: List<Web3Network> = listOf(
+    val builtIn: List<Web3Network> = listOf(
         Web3Network(
             id = "eip155:1",
             name = "Ethereum Mainnet",
@@ -125,7 +126,87 @@ object SupportedWeb3Networks {
         )
     )
 
-    fun byId(id: String): Web3Network = all.firstOrNull { it.id == id } ?: all.first()
+    @Volatile
+    private var customNetworks: List<Web3Network> = emptyList()
+
+    @Volatile
+    private var hiddenNetworkIds: Set<String> = emptySet()
+
+    val all: List<Web3Network>
+        get() = (builtIn + customNetworks).filterNot { it.id in hiddenNetworkIds }.ifEmpty { listOf(builtIn.first()) }
+
+    val allIncludingHidden: List<Web3Network>
+        get() = builtIn + customNetworks
+
+    fun getCustomNetworks(): List<Web3Network> = customNetworks
+    fun getHiddenNetworkIds(): Set<String> = hiddenNetworkIds
+
+    fun syncState(custom: List<Web3Network>, hiddenIds: Set<String>) {
+        customNetworks = custom
+        hiddenNetworkIds = hiddenIds
+    }
+
+    fun isValidRpcUrl(url: String): Boolean {
+        val trimmed = url.trim().lowercase()
+        if (trimmed.startsWith("https://")) return true
+        return trimmed.startsWith("http://localhost") || trimmed.startsWith("http://127.0.0.1")
+    }
+
+    fun serializeCustomNetworks(list: List<Web3Network>): String {
+        val arr = JSONArray()
+        list.forEach { n ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", n.id)
+                    put("name", n.name)
+                    put("symbol", n.symbol)
+                    put("chainId", n.chainId)
+                    put("defaultRpcUrl", n.defaultRpcUrl)
+                    put("explorerBaseUrl", n.explorerBaseUrl)
+                    put("explorerTxBaseUrl", n.explorerTxBaseUrl)
+                    put("isTestnet", n.isTestnet)
+                }
+            )
+        }
+        return arr.toString()
+    }
+
+    fun parseCustomNetworks(jsonStr: String): List<Web3Network> {
+        return try {
+            val arr = JSONArray(jsonStr)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val cid = o.optLong("chainId", 0L)
+                    if (cid <= 0L) continue
+                    val rpc = o.optString("defaultRpcUrl").trim()
+                    if (!isValidRpcUrl(rpc)) continue
+                    val exp = o.optString("explorerBaseUrl").trim()
+                    val expTx = o.optString("explorerTxBaseUrl").trim().ifBlank { exp }
+                    add(
+                        Web3Network(
+                            id = o.optString("id").ifBlank { "eip155:$cid" },
+                            name = o.optString("name").ifBlank { "Chain $cid" },
+                            symbol = o.optString("symbol").ifBlank { "ETH" },
+                            family = ChainFamily.EVM,
+                            chainId = cid,
+                            chainIdHex = "0x${cid.toString(16)}",
+                            defaultRpcUrl = rpc,
+                            explorerBaseUrl = exp,
+                            explorerTxBaseUrl = expTx,
+                            isTestnet = o.optBoolean("isTestnet", false),
+                            isCustom = true
+                        )
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun byId(id: String): Web3Network =
+        allIncludingHidden.firstOrNull { it.id == id } ?: all.first()
 }
 
 data class DefaultErc20Spec(

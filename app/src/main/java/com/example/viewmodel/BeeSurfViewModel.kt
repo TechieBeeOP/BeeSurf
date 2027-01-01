@@ -1568,7 +1568,13 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             val unlocked = keyVault.unlock(pin)
             if (unlocked == null) {
-                _walletState.update { it.copy(authError = "Incorrect PIN") }
+                val lockSecs = keyVault.remainingLockoutSeconds()
+                val msg = if (lockSecs > 0) {
+                    "Too many wrong PIN attempts. Try again in ${lockSecs}s."
+                } else {
+                    "Incorrect PIN"
+                }
+                _walletState.update { it.copy(authError = msg) }
             } else {
                 _walletState.value = WalletUiState(
                     hasVault = true,
@@ -1831,7 +1837,7 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
             "wallet_addEthereumChain" -> {
                 engine.resolveDAppRequest(req.tabId, req.requestId, "null", null)
             }
-            "personal_sign", "eth_signTypedData_v4" -> {
+            "personal_sign" -> {
                 val privHex = wallet.vaultData?.privateKeysByAccountId?.get(activeAcc.id)
                 if (privHex.isNullOrBlank()) {
                     engine.resolveDAppRequest(req.tabId, req.requestId, null, "Watch-only account cannot sign messages")
@@ -1840,11 +1846,116 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
                     engine.resolveDAppRequest(req.tabId, req.requestId, JSONObject.quote(sig), null)
                 }
             }
+            "eth_signTypedData_v4" -> {
+                engine.resolveDAppRequest(
+                    req.tabId,
+                    req.requestId,
+                    null,
+                    "Full EIP-712 typed-data signing is disabled until structured hashing is enabled for safety."
+                )
+            }
             else -> {
                 engine.resolveDAppRequest(req.tabId, req.requestId, null, "Unsupported DApp method")
             }
         }
         _uiState.update { it.copy(pendingDAppRequest = null) }
+    }
+
+    fun addCustomWeb3Network(
+        name: String,
+        rpcUrl: String,
+        chainId: Long,
+        symbol: String,
+        explorerBaseUrl: String,
+        isTestnet: Boolean
+    ) {
+        if (!SupportedWeb3Networks.isValidRpcUrl(rpcUrl)) {
+            showMessage("Custom RPC URL must use https:// (or http://localhost)")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val prefs = repository.preferences.preferences.first()
+            val current = SupportedWeb3Networks.parseCustomNetworks(prefs.customWeb3NetworksJson).toMutableList()
+            val id = "eip155:$chainId"
+            current.removeAll { it.id == id }
+            current.add(
+                com.example.wallet.Web3Network(
+                    id = id,
+                    name = name.trim().ifBlank { "Chain $chainId" },
+                    symbol = symbol.trim().uppercase().ifBlank { "ETH" },
+                    family = com.example.wallet.ChainFamily.EVM,
+                    chainId = chainId,
+                    chainIdHex = "0x${chainId.toString(16)}",
+                    defaultRpcUrl = rpcUrl.trim(),
+                    explorerBaseUrl = explorerBaseUrl.trim(),
+                    explorerTxBaseUrl = explorerBaseUrl.trim(),
+                    isTestnet = isTestnet,
+                    isCustom = true
+                )
+            )
+            val hidden = prefs.hiddenWeb3NetworkIds.split(",").filter { it.isNotBlank() && it != id }.toSet()
+            SupportedWeb3Networks.syncState(current, hidden)
+            repository.preferences.updateCustomWeb3NetworksJson(SupportedWeb3Networks.serializeCustomNetworks(current))
+            repository.preferences.updateHiddenWeb3NetworkIds(hidden.joinToString(","))
+            repository.preferences.updateActiveWeb3Chain(id)
+            showMessage("Added network: ${name.trim()}")
+            refreshWalletRpcTelemetry()
+        }
+    }
+
+    fun removeOrHideWeb3Network(networkId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val prefs = repository.preferences.preferences.first()
+            val custom = SupportedWeb3Networks.parseCustomNetworks(prefs.customWeb3NetworksJson).toMutableList()
+            val hidden = prefs.hiddenWeb3NetworkIds.split(",").filter { it.isNotBlank() }.toMutableSet()
+            val isCustom = custom.any { it.id == networkId }
+            val activeCount = SupportedWeb3Networks.all.size
+            if (activeCount <= 1 && SupportedWeb3Networks.all.first().id == networkId) {
+                showMessage("Keep at least one active network")
+                return@launch
+            }
+            if (isCustom) {
+                custom.removeAll { it.id == networkId }
+                repository.preferences.updateCustomWeb3NetworksJson(SupportedWeb3Networks.serializeCustomNetworks(custom))
+            } else {
+                hidden.add(networkId)
+                repository.preferences.updateHiddenWeb3NetworkIds(hidden.joinToString(","))
+            }
+            SupportedWeb3Networks.syncState(custom, hidden)
+            if (prefs.activeWeb3ChainId == networkId) {
+                repository.preferences.updateActiveWeb3Chain(SupportedWeb3Networks.all.first().id)
+            }
+            showMessage(if (isCustom) "Network removed" else "Network hidden")
+            refreshWalletRpcTelemetry()
+        }
+    }
+
+    fun restoreDefaultWeb3Networks() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val prefs = repository.preferences.preferences.first()
+            val custom = SupportedWeb3Networks.parseCustomNetworks(prefs.customWeb3NetworksJson)
+            SupportedWeb3Networks.syncState(custom, emptySet())
+            repository.preferences.updateHiddenWeb3NetworkIds("")
+            showMessage("Default networks restored")
+            refreshWalletRpcTelemetry()
+        }
+    }
+
+    fun hideWeb3Token(tokenId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val prefs = repository.preferences.preferences.first()
+            val hidden = prefs.hiddenWeb3TokenIds.split(",").filter { it.isNotBlank() }.toMutableSet()
+            hidden.add(tokenId)
+            repository.preferences.updateHiddenWeb3TokenIds(hidden.joinToString(","))
+            showMessage("Token hidden")
+        }
+    }
+
+    fun restoreHiddenWeb3Tokens() {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.preferences.updateHiddenWeb3TokenIds("")
+            showMessage("Hidden tokens restored")
+        }
     }
 
     fun rejectDAppRequest() {

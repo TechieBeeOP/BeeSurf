@@ -37,7 +37,7 @@ enum class WallpaperOption(val id: String, val label: String) {
     CUSTOM_URI("CUSTOM_URI", "Custom Photo");
 
     companion object {
-        fun fromId(id: String): WallpaperOption = entries.firstOrNull { it.id == id } ?: CITY_TWILIGHT
+        fun fromId(id: String): WallpaperOption = entries.firstOrNull { it.id == id } ?: OBSIDIAN_MINIMAL
     }
 }
 
@@ -60,7 +60,7 @@ data class UserPreferences(
     val glassReflection: Float = 0.22f,
     val themeModeId: String = "DARK_OBSIDIAN",
     val accentColorId: String = "PERIWINKLE",
-    val wallpaperId: String = WallpaperOption.CITY_TWILIGHT.id,
+    val wallpaperId: String = WallpaperOption.OBSIDIAN_MINIMAL.id,
     val customWallpaperUri: String = "",
     val speedDialLayout: String = "BENTO", // BENTO or GRID
     val showGreetingWidget: Boolean = true,
@@ -75,6 +75,9 @@ data class UserPreferences(
     val autoDetectMedia: Boolean = true,
     val preferredCastMode: String = "SYSTEM_CAST",
     val activeWeb3ChainId: String = "eip155:1",
+    val customWeb3NetworksJson: String = "[]",
+    val hiddenWeb3NetworkIds: String = "",
+    val hiddenWeb3TokenIds: String = "",
     val customRpcUrl: String = "",
     val dappInjectionEnabled: Boolean = true,
     val walletAutoLockMinutes: Int = 5,
@@ -117,6 +120,9 @@ class UserPreferencesRepository(private val context: Context) {
         val AUTO_DETECT_MEDIA = booleanPreferencesKey("auto_detect_media")
         val PREFERRED_CAST_MODE = stringPreferencesKey("preferred_cast_mode")
         val ACTIVE_WEB3_CHAIN = stringPreferencesKey("active_web3_chain")
+        val CUSTOM_WEB3_NETWORKS_JSON = stringPreferencesKey("custom_web3_networks_json")
+        val HIDDEN_WEB3_NETWORK_IDS = stringPreferencesKey("hidden_web3_network_ids")
+        val HIDDEN_WEB3_TOKEN_IDS = stringPreferencesKey("hidden_web3_token_ids")
         val CUSTOM_RPC_URL = stringPreferencesKey("custom_rpc_url")
         val DAPP_INJECTION = booleanPreferencesKey("dapp_injection")
         val WALLET_LOCK_MIN = intPreferencesKey("wallet_lock_min")
@@ -146,7 +152,7 @@ class UserPreferencesRepository(private val context: Context) {
             glassReflection = (spReflect ?: p[Keys.GLASS_REFLECTION] ?: 0.22f).coerceIn(0.05f, 0.80f),
             themeModeId = p[Keys.THEME_MODE] ?: "DARK_OBSIDIAN",
             accentColorId = p[Keys.ACCENT_COLOR] ?: "PERIWINKLE",
-            wallpaperId = p[Keys.WALLPAPER_ID] ?: WallpaperOption.CITY_TWILIGHT.id,
+            wallpaperId = p[Keys.WALLPAPER_ID] ?: WallpaperOption.OBSIDIAN_MINIMAL.id,
             customWallpaperUri = p[Keys.CUSTOM_WALLPAPER_URI] ?: "",
             speedDialLayout = p[Keys.SPEED_DIAL_LAYOUT] ?: "BENTO",
             showGreetingWidget = p[Keys.SHOW_GREETING] ?: true,
@@ -161,6 +167,9 @@ class UserPreferencesRepository(private val context: Context) {
             autoDetectMedia = p[Keys.AUTO_DETECT_MEDIA] ?: true,
             preferredCastMode = p[Keys.PREFERRED_CAST_MODE] ?: "SYSTEM_CAST",
             activeWeb3ChainId = p[Keys.ACTIVE_WEB3_CHAIN] ?: "eip155:1",
+            customWeb3NetworksJson = p[Keys.CUSTOM_WEB3_NETWORKS_JSON] ?: "[]",
+            hiddenWeb3NetworkIds = p[Keys.HIDDEN_WEB3_NETWORK_IDS] ?: "",
+            hiddenWeb3TokenIds = p[Keys.HIDDEN_WEB3_TOKEN_IDS] ?: "",
             customRpcUrl = p[Keys.CUSTOM_RPC_URL] ?: "",
             dappInjectionEnabled = p[Keys.DAPP_INJECTION] ?: true,
             walletAutoLockMinutes = p[Keys.WALLET_LOCK_MIN] ?: 5,
@@ -266,6 +275,18 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun updateActiveWeb3Chain(chainId: String) {
         context.beeSurfDataStore.edit { it[Keys.ACTIVE_WEB3_CHAIN] = chainId }
+    }
+
+    suspend fun updateCustomWeb3NetworksJson(json: String) {
+        context.beeSurfDataStore.edit { it[Keys.CUSTOM_WEB3_NETWORKS_JSON] = json }
+    }
+
+    suspend fun updateHiddenWeb3NetworkIds(csv: String) {
+        context.beeSurfDataStore.edit { it[Keys.HIDDEN_WEB3_NETWORK_IDS] = csv }
+    }
+
+    suspend fun updateHiddenWeb3TokenIds(csv: String) {
+        context.beeSurfDataStore.edit { it[Keys.HIDDEN_WEB3_TOKEN_IDS] = csv }
     }
 
     suspend fun updateCustomRpcUrl(url: String) {

@@ -159,6 +159,7 @@ class GeckoEngineAdapter(
         session.open(runtime(context))
         GeckoAddonManager.attachSession(session)
         attachSniffer(session, tabId)
+        attachWeb3Bridge(session, tabId)
         view.setSession(session)
 
         tabs[tabId] = TabHandle(session, view, container, isPrivate)
@@ -246,7 +247,17 @@ class GeckoEngineAdapter(
     override fun closePopupWebView() {
         _activePopupWebView.value = null
     }
-    override fun resolveDAppRequest(tabId: String, requestId: String, resultJson: String?, errorMessage: String?) = Unit
+    override fun resolveDAppRequest(tabId: String, requestId: String, resultJson: String?, errorMessage: String?) {
+        val pending = pendingDAppResults.remove(requestId) ?: return
+        val response = JSONObject().apply {
+            if (errorMessage != null) {
+                put("errorMessage", errorMessage)
+            } else {
+                put("resultJson", resultJson ?: "null")
+            }
+        }
+        pending.complete(response)
+    }
     override fun captureThumbnail(tabId: String) = Unit
     override fun clearBrowsingCacheAndCookies(clearCookies: Boolean) = Unit
 
@@ -309,6 +320,57 @@ class GeckoEngineAdapter(
                     }
                 },
                 MEDIA_NATIVE_APP
+            )
+        }
+    }
+
+    private fun attachWeb3Bridge(session: GeckoSession, tabId: String) {
+        val extension = web3Extension ?: return
+        runCatching {
+            session.webExtensionController.setMessageDelegate(
+                extension,
+                object : WebExtension.MessageDelegate {
+                    override fun onMessage(
+                        nativeApp: String,
+                        message: Any,
+                        sender: WebExtension.MessageSender
+                    ): GeckoResult<Any>? {
+                        val json = message as? JSONObject ?: return null
+                        if (json.optString("type") != "dapp_request") return null
+                        val requestId = json.optString("requestId")
+                        val method = json.optString("method")
+                        val paramsJson = json.optString("paramsJson", "[]")
+                        val originHost = json.optString("originHost").ifBlank { "unknown origin" }
+                        val allowed = setOf(
+                            "eth_requestAccounts",
+                            "eth_accounts",
+                            "personal_sign",
+                            "eth_signTypedData_v4",
+                            "wallet_switchEthereumChain",
+                            "wallet_addEthereumChain"
+                        )
+                        if (method !in allowed) {
+                            return GeckoResult.fromValue(
+                                JSONObject().put("errorMessage", "Method not supported by BeeSurf Wallet: $method")
+                            )
+                        }
+                        val result = GeckoResult<Any>()
+                        pendingDAppResults[requestId] = result
+                        mainHandler.post {
+                            callbacks.onDAppRequest(
+                                DAppBridgeRequest(
+                                    requestId = requestId,
+                                    tabId = tabId,
+                                    originHost = originHost,
+                                    method = method,
+                                    payloadPreview = paramsJson
+                                )
+                            )
+                        }
+                        return result
+                    }
+                },
+                WEB3_NATIVE_APP
             )
         }
     }
@@ -629,6 +691,13 @@ class GeckoEngineAdapter(
 
         private const val MEDIA_SNIFFER_URI = "resource://android/assets/beesurf_media_sniffer/"
         private const val MEDIA_NATIVE_APP = "beesurf_media"
+        private const val WEB3_WALLET_URI = "resource://android/assets/beesurf_web3_wallet/"
+        private const val WEB3_NATIVE_APP = "beesurf_web3"
+
+        private val pendingDAppResults = java.util.concurrent.ConcurrentHashMap<String, GeckoResult<Any>>()
+
+        @Volatile
+        private var web3Extension: WebExtension? = null
 
         @Volatile
         private var mediaCandidateListener: ((JSONObject) -> Unit)? = null
@@ -679,6 +748,17 @@ class GeckoEngineAdapter(
             )
         }
 
+        private fun installBuiltInWeb3Wallet(runtime: GeckoRuntime) {
+            runtime.webExtensionController.installBuiltIn(WEB3_WALLET_URI).accept(
+                { extension ->
+                    web3Extension = extension
+                },
+                { error ->
+                    android.util.Log.w("GeckoEngine", "Built-in Web3 wallet extension install failed", error)
+                }
+            )
+        }
+
         /** GeckoRuntime can only be created once per process. */
         private fun runtime(context: Context): GeckoRuntime {
             return sRuntime ?: synchronized(this) {
@@ -693,6 +773,7 @@ class GeckoEngineAdapter(
                     sRuntime = it
                     GeckoAddonManager.attachRuntime(it, ensureDefaultUblock = true)
                     installBuiltInMediaSniffer(it)
+                    installBuiltInWeb3Wallet(it)
                 }
             }
         }

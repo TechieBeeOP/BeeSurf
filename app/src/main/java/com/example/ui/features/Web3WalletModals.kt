@@ -847,3 +847,157 @@ fun SendAssetModal(
         }
     }
 }
+
+@Composable
+fun AddCustomNetworkModal(
+    palette: WalletGlassPalette,
+    onSaveNetwork: (
+        name: String,
+        rpcUrl: String,
+        chainId: Long,
+        symbol: String,
+        explorerBaseUrl: String,
+        isTestnet: Boolean
+    ) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var nameInput by remember { mutableStateOf("") }
+    var rpcInput by remember { mutableStateOf("https://") }
+    var chainIdInput by remember { mutableStateOf("") }
+    var symbolInput by remember { mutableStateOf("") }
+    var explorerInput by remember { mutableStateOf("") }
+    var isTestnet by remember { mutableStateOf(false) }
+
+    val parsedChainId = chainIdInput.toLongOrNull() ?: 0L
+    val isValidRpc = com.example.wallet.SupportedWeb3Networks.isValidRpcUrl(rpcInput)
+    val canSave = nameInput.isNotBlank() && isValidRpc && parsedChainId > 0L && symbolInput.isNotBlank()
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 460.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(palette.elevatedSurface)
+                .border(1.dp, palette.cardBorder, RoundedCornerShape(26.dp))
+                .padding(20.dp)
+                .verticalScroll(rememberScrollState())
+                .testTag("wallet_add_network_modal"),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text(
+                        text = "Add Custom Network",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = palette.primaryText
+                    )
+                    Text(
+                        text = "Any EVM Mainnet or Testnet (HTTPS RPC)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.secondaryText
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = palette.primaryText)
+                }
+            }
+
+            OutlinedTextField(
+                value = nameInput,
+                onValueChange = { nameInput = it.take(40) },
+                label = { Text("Network Name") },
+                placeholder = { Text("e.g. Optimism Mainnet") },
+                singleLine = true,
+                colors = walletTextFieldColors(palette),
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = rpcInput,
+                onValueChange = { rpcInput = it.trim() },
+                label = { Text("RPC URL (https://...)") },
+                isError = rpcInput.isNotBlank() && !isValidRpc,
+                singleLine = true,
+                colors = walletTextFieldColors(palette),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = chainIdInput,
+                    onValueChange = { chainIdInput = it.filter { c -> c.isDigit() }.take(12) },
+                    label = { Text("Chain ID") },
+                    placeholder = { Text("e.g. 10") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    colors = walletTextFieldColors(palette),
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = symbolInput,
+                    onValueChange = { symbolInput = it.uppercase().take(12) },
+                    label = { Text("Symbol") },
+                    placeholder = { Text("ETH") },
+                    singleLine = true,
+                    colors = walletTextFieldColors(palette),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            OutlinedTextField(
+                value = explorerInput,
+                onValueChange = { explorerInput = it.trim() },
+                label = { Text("Explorer URL (Optional)") },
+                placeholder = { Text("https://optimistic.etherscan.io/address/") },
+                singleLine = true,
+                colors = walletTextFieldColors(palette),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { isTestnet = !isTestnet }
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Mark as Testnet", color = palette.primaryText, style = MaterialTheme.typography.bodyMedium)
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (isTestnet) palette.accent else palette.pillBg)
+                        .border(1.dp, if (isTestnet) palette.accent else palette.cardBorder, RoundedCornerShape(6.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isTestnet) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+            Button(
+                onClick = {
+                    onSaveNetwork(nameInput, rpcInput, parsedChainId, symbolInput, explorerInput, isTestnet)
+                    onDismiss()
+                },
+                enabled = canSave,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.accent,
+                    contentColor = palette.onAccent
+                )
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Save Network", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}

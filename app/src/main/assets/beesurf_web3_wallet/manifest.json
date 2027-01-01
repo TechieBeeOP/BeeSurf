@@ -1,0 +1,33 @@
+{
+  "manifest_version": 2,
+  "name": "BeeSurf Web3 Wallet",
+  "version": "1.0.0",
+  "description": "Provides BeeSurf built-in EVM wallet via EIP-6963 and EIP-1193 on GeckoView.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "beesurf-web3-wallet@beesurf.local"
+    }
+  },
+  "permissions": [
+    "nativeMessaging",
+    "nativeMessagingFromContent",
+    "geckoViewAddons",
+    "<all_urls>"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ],
+  "web_accessible_resources": [
+    "inpage.js"
+  ]
+}

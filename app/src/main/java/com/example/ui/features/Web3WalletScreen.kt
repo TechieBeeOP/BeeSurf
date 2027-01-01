@@ -114,6 +114,13 @@ fun Web3WalletScreen(
     onResetVault: () -> Unit,
     onOpenInBrowser: (String) -> Unit,
     onNotify: (String) -> Unit,
+    hiddenNetworkIds: Set<String> = emptySet(),
+    hiddenTokenIds: Set<String> = emptySet(),
+    onAddCustomNetwork: (name: String, rpcUrl: String, chainId: Long, symbol: String, explorerBaseUrl: String, isTestnet: Boolean) -> Unit = { _, _, _, _, _, _ -> },
+    onRemoveNetwork: (String) -> Unit = {},
+    onRestoreDefaultNetworks: () -> Unit = {},
+    onHideToken: (String) -> Unit = {},
+    onRestoreHiddenTokens: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -134,6 +141,8 @@ fun Web3WalletScreen(
     var sendModalInitialTokenId by remember { mutableStateOf<String?>(null) }
     var showSendModal by remember { mutableStateOf(false) }
     var activeWalletTab by remember { mutableStateOf("tokens") } // tokens | networks | discover
+    var showAllChains by remember { mutableStateOf(true) }
+    var showAddNetworkModal by remember { mutableStateOf(false) }
 
     val activeAccount = walletState.activeAccount
     val activeAddress = if (activeNetwork.family == ChainFamily.EVM) {
@@ -141,8 +150,9 @@ fun Web3WalletScreen(
     } else {
         activeAccount?.solanaAddress.orEmpty()
     }
-    val tokenList = remember(walletState.telemetry, activeNetwork) {
-        walletState.telemetry?.tokens ?: listOf(
+    val activeNetworks = SupportedWeb3Networks.all
+    val tokenList = remember(walletState.telemetry, activeNetwork, hiddenTokenIds) {
+        val raw = walletState.telemetry?.tokens ?: listOf(
             WalletTokenAsset(
                 id = "${activeNetwork.id}:native",
                 symbol = activeNetwork.symbol,
@@ -155,6 +165,51 @@ fun Web3WalletScreen(
                 formattedBalance = "0.00"
             )
         )
+        raw.filterNot { it.id in hiddenTokenIds }
+    }
+    val allChainsTokenEntries = remember(activeNetworks, tokenList, activeNetwork, hiddenTokenIds) {
+        buildList<Pair<String, WalletTokenAsset>> {
+            activeNetworks.forEach { net ->
+                if (net.id == activeNetwork.id) {
+                    tokenList.forEach { add(net.id to it) }
+                } else {
+                    val nativeId = "${net.id}:native"
+                    if (nativeId !in hiddenTokenIds) {
+                        add(
+                            net.id to WalletTokenAsset(
+                                id = nativeId,
+                                symbol = net.symbol,
+                                name = net.name,
+                                contractAddress = null,
+                                decimals = if (net.family == ChainFamily.EVM) 18 else 9,
+                                isNative = true,
+                                isCustom = false,
+                                rawBalance = java.math.BigInteger.ZERO,
+                                formattedBalance = "0.00"
+                            )
+                        )
+                    }
+                    com.example.wallet.DefaultErc20Tokens.forChain(net.id).forEach { spec ->
+                        val tokId = "${net.id}:${spec.contractAddress.lowercase()}"
+                        if (tokId !in hiddenTokenIds) {
+                            add(
+                                net.id to WalletTokenAsset(
+                                    id = tokId,
+                                    symbol = spec.symbol,
+                                    name = "${spec.name} • ${net.name}",
+                                    contractAddress = spec.contractAddress,
+                                    decimals = spec.decimals,
+                                    isNative = false,
+                                    isCustom = false,
+                                    rawBalance = java.math.BigInteger.ZERO,
+                                    formattedBalance = "0.00"
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // Atmospheric backdrop inspired by Aura Sky-Blue (Day) and Nova Deep Navy (Dark)
@@ -553,7 +608,7 @@ fun Web3WalletScreen(
                                     size = 18.dp
                                 )
                                 Text(
-                                    text = activeNetwork.name,
+                                    text = if (showAllChains) "All Networks" else activeNetwork.name,
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = palette.primaryText
                                 )
@@ -570,19 +625,47 @@ fun Web3WalletScreen(
                                 onDismissRequest = { showNetworkMenu = false },
                                 modifier = Modifier.background(palette.elevatedSurface)
                             ) {
-                                SupportedWeb3Networks.all.forEach { net ->
-                                    val selected = net.id == activeNetwork.id
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Text(
+                                                text = "All Networks",
+                                                color = palette.primaryText,
+                                                fontWeight = if (showAllChains) FontWeight.Bold else FontWeight.Medium,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            if (showAllChains) {
+                                                Icon(
+                                                    Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = palette.accent,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onClick = {
+                                        showNetworkMenu = false
+                                        showAllChains = true
+                                    }
+                                )
+                                HorizontalDivider(color = palette.cardBorder.copy(alpha = 0.45f))
+                                activeNetworks.forEach { net ->
+                                    val selected = !showAllChains && net.id == activeNetwork.id
                                     DropdownMenuItem(
                                         text = {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                                             ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(8.dp)
-                                                        .clip(CircleShape)
-                                                        .background(if (net.isTestnet) BadgeAmberBg else StatusSecureGreen)
+                                                CryptoLogoBadge(
+                                                    logoUrl = networkLogoUrl(net.id),
+                                                    fallbackSymbol = net.symbol,
+                                                    accentColor = palette.accent,
+                                                    size = 20.dp
                                                 )
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Text(
@@ -608,10 +691,27 @@ fun Web3WalletScreen(
                                         },
                                         onClick = {
                                             showNetworkMenu = false
+                                            showAllChains = false
                                             onSelectNetwork(net.id)
                                         }
                                     )
                                 }
+                                HorizontalDivider(color = palette.cardBorder.copy(alpha = 0.45f))
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Add, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                                            Text("Add Custom Network", color = palette.accent, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    },
+                                    onClick = {
+                                        showNetworkMenu = false
+                                        showAddNetworkModal = true
+                                    }
+                                )
                             }
                         }
 
@@ -837,8 +937,28 @@ fun Web3WalletScreen(
                                     .fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                items(SupportedWeb3Networks.all, key = { "chain_chip_${it.id}" }) { net ->
-                                    val selected = net.id == activeNetwork.id
+                                item(key = "chain_chip_all") {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(if (showAllChains) palette.accent else palette.cardSurface)
+                                            .border(
+                                                width = 1.dp,
+                                                color = if (showAllChains) palette.accent else palette.cardBorder,
+                                                shape = RoundedCornerShape(16.dp)
+                                            )
+                                            .clickable { showAllChains = true }
+                                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                                    ) {
+                                        Text(
+                                            text = "All",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = if (showAllChains) Color.White else palette.primaryText
+                                        )
+                                    }
+                                }
+                                items(activeNetworks, key = { "chain_chip_${it.id}" }) { net ->
+                                    val selected = !showAllChains && net.id == activeNetwork.id
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(16.dp))
@@ -848,7 +968,10 @@ fun Web3WalletScreen(
                                                 color = if (selected) palette.accent.copy(alpha = 0.70f) else palette.cardBorder,
                                                 shape = RoundedCornerShape(16.dp)
                                             )
-                                            .clickable { onSelectNetwork(net.id) }
+                                            .clickable {
+                                                showAllChains = false
+                                                onSelectNetwork(net.id)
+                                            }
                                             .padding(horizontal = 12.dp, vertical = 7.dp)
                                     ) {
                                         Row(
@@ -887,19 +1010,38 @@ fun Web3WalletScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
+                                        val displayedEntries = if (showAllChains) {
+                                            allChainsTokenEntries
+                                        } else {
+                                            tokenList.map { activeNetwork.id to it }
+                                        }
                                         Text(
-                                            text = "Tokens (${tokenList.size})",
+                                            text = if (showAllChains) "All Tokens (${displayedEntries.size})" else "Tokens (${displayedEntries.size})",
                                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                             color = palette.primaryText
                                         )
-                                        Text(
-                                            text = "Live RPC",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                            color = palette.accent
-                                        )
+                                        if (hiddenTokenIds.isNotEmpty()) {
+                                            Text(
+                                                text = "Restore (${hiddenTokenIds.size})",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                color = palette.accent,
+                                                modifier = Modifier.clickable { onRestoreHiddenTokens() }
+                                            )
+                                        } else {
+                                            Text(
+                                                text = "Live RPC",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                color = palette.accent
+                                            )
+                                        }
                                     }
 
-                                    tokenList.forEachIndexed { idx, token ->
+                                    val displayedEntries = if (showAllChains) {
+                                        allChainsTokenEntries
+                                    } else {
+                                        tokenList.map { activeNetwork.id to it }
+                                    }
+                                    displayedEntries.forEachIndexed { idx, (entryNetId, token) ->
                                         if (idx > 0) {
                                             HorizontalDivider(
                                                 color = if (palette.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFF0A1E3D).copy(alpha = 0.06f),
@@ -908,16 +1050,23 @@ fun Web3WalletScreen(
                                         }
                                         TokenListRow(
                                             token = token,
-                                            networkId = activeNetwork.id,
+                                            networkId = entryNetId,
                                             palette = palette,
                                             onTapToSend = {
+                                                if (entryNetId != activeNetwork.id) {
+                                                    onSelectNetwork(entryNetId)
+                                                }
                                                 onClearSendTxState()
                                                 sendModalInitialTokenId = token.id
                                                 showSendModal = true
                                             },
-                                            onDeleteCustom = if (token.isCustom && token.contractAddress != null) {
-                                                { onRemoveCustomToken(token.contractAddress) }
-                                            } else null
+                                            onDeleteCustom = {
+                                                if (token.isCustom && token.contractAddress != null) {
+                                                    onRemoveCustomToken(token.contractAddress)
+                                                } else {
+                                                    onHideToken(token.id)
+                                                }
+                                            }
                                         )
                                     }
                                 }
@@ -1016,17 +1165,28 @@ fun Web3WalletScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text(
-                                            text = "All Networks (${SupportedWeb3Networks.all.size})",
+                                            text = "Networks (${activeNetworks.size})",
                                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                             color = palette.primaryText
                                         )
-                                        Text(
-                                            text = "Tap to switch",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = palette.secondaryText
-                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            if (hiddenNetworkIds.isNotEmpty()) {
+                                                Text(
+                                                    text = "Restore",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = palette.secondaryText,
+                                                    modifier = Modifier.clickable { onRestoreDefaultNetworks() }
+                                                )
+                                            }
+                                            Text(
+                                                text = "+ Add",
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = palette.accent,
+                                                modifier = Modifier.clickable { showAddNetworkModal = true }
+                                            )
+                                        }
                                     }
-                                    SupportedWeb3Networks.all.forEachIndexed { idx, net ->
+                                    activeNetworks.forEachIndexed { idx, net ->
                                         val isCurrent = net.id == activeNetwork.id
                                         val liveBal = if (isCurrent && walletState.telemetry != null) {
                                             "${walletState.telemetry!!.balanceFormatted} ${net.symbol}"
@@ -1076,14 +1236,29 @@ fun Web3WalletScreen(
                                                     )
                                                 }
                                             }
-                                            Text(
-                                                text = liveBal,
-                                                style = MaterialTheme.typography.labelMedium.copy(
-                                                    fontFamily = if (isCurrent) JetBrainsMono else MaterialTheme.typography.labelMedium.fontFamily,
-                                                    fontWeight = FontWeight.SemiBold
-                                                ),
-                                                color = if (isCurrent) palette.accent else palette.secondaryText
-                                            )
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text(
+                                                    text = liveBal,
+                                                    style = MaterialTheme.typography.labelMedium.copy(
+                                                        fontFamily = if (isCurrent) JetBrainsMono else MaterialTheme.typography.labelMedium.fontFamily,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    ),
+                                                    color = if (isCurrent) palette.accent else palette.secondaryText
+                                                )
+                                                if (activeNetworks.size > 1) {
+                                                    IconButton(
+                                                        onClick = { onRemoveNetwork(net.id) },
+                                                        modifier = Modifier.size(30.dp)
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Rounded.Delete,
+                                                            contentDescription = "Remove network",
+                                                            tint = palette.secondaryText,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1192,6 +1367,17 @@ fun Web3WalletScreen(
                 }
             }
         }
+    }
+
+    if (showAddNetworkModal && walletState.isUnlocked) {
+        AddCustomNetworkModal(
+            palette = palette,
+            onSaveNetwork = { name, rpcUrl, chainId, symbol, explorer, isTestnet ->
+                showAllChains = false
+                onAddCustomNetwork(name, rpcUrl, chainId, symbol, explorer, isTestnet)
+            },
+            onDismiss = { showAddNetworkModal = false }
+        )
     }
 
     // Receive Modal (QR Code + Bee icon + Address + Copy)

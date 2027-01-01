@@ -162,8 +162,26 @@ class Web3KeyVault(private val context: Context) {
         return data
     }
 
+    fun remainingLockoutSeconds(): Int {
+        return try {
+            if (!pinMetaFile.exists()) return 0
+            val json = JSONObject(pinMetaFile.readText())
+            val untilMs = json.optLong("lockedUntilMs", 0L)
+            val diff = untilMs - System.currentTimeMillis()
+            if (diff > 0L) ((diff + 999L) / 1000L).toInt() else 0
+        } catch (_: Exception) {
+            0
+        }
+    }
+
     fun unlock(pin: String): UnlockedVaultData? {
-        if (!hasVault() || !verifyPin(pin)) return null
+        if (!hasVault()) return null
+        if (remainingLockoutSeconds() > 0) return null
+        if (!verifyPin(pin)) {
+            recordFailedPinAttempt()
+            return null
+        }
+        resetFailedPinAttempts()
         val decrypted = decryptVault() ?: return null
         // Auto-upgrade legacy v1 vaults with a stored seed phrase to standard MetaMask/Trust Wallet BIP-44 path
         if (decrypted.schemaVersion < UnlockedVaultData.CURRENT_VAULT_SCHEMA_VERSION && !decrypted.mnemonic.isNullOrBlank()) {
@@ -300,6 +318,31 @@ class Web3KeyVault(private val context: Context) {
             MessageDigest.isEqual(expected, actual)
         } catch (_: Exception) {
             false
+        }
+    }
+
+    private fun recordFailedPinAttempt() {
+        runCatching {
+            val json = JSONObject(pinMetaFile.readText())
+            val failed = json.optInt("failedAttempts", 0) + 1
+            if (failed >= 5) {
+                json.put("failedAttempts", 0)
+                json.put("lockedUntilMs", System.currentTimeMillis() + 60_000L)
+            } else {
+                json.put("failedAttempts", failed)
+            }
+            pinMetaFile.writeText(json.toString())
+        }
+    }
+
+    private fun resetFailedPinAttempts() {
+        runCatching {
+            val json = JSONObject(pinMetaFile.readText())
+            if (json.has("failedAttempts") || json.has("lockedUntilMs")) {
+                json.remove("failedAttempts")
+                json.remove("lockedUntilMs")
+                pinMetaFile.writeText(json.toString())
+            }
         }
     }
 

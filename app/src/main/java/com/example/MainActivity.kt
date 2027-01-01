@@ -487,6 +487,18 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                 }
 
                 AppScreen.WEB3_WALLET -> {
+                    val savedCustomNets = remember(preferences.customWeb3NetworksJson) {
+                        com.example.wallet.SupportedWeb3Networks.parseCustomNetworks(preferences.customWeb3NetworksJson)
+                    }
+                    val savedHiddenNets = remember(preferences.hiddenWeb3NetworkIds) {
+                        preferences.hiddenWeb3NetworkIds.split(",").filter { it.isNotBlank() }.toSet()
+                    }
+                    val savedHiddenTokens = remember(preferences.hiddenWeb3TokenIds) {
+                        preferences.hiddenWeb3TokenIds.split(",").filter { it.isNotBlank() }.toSet()
+                    }
+                    LaunchedEffect(savedCustomNets, savedHiddenNets) {
+                        com.example.wallet.SupportedWeb3Networks.syncState(savedCustomNets, savedHiddenNets)
+                    }
                     Web3WalletScreen(
                         walletState = walletState,
                         activeChainId = preferences.activeWeb3ChainId,
@@ -511,7 +523,14 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                         onClearSendTxState = viewModel::clearSendTxState,
                         onResetVault = viewModel::resetVault,
                         onOpenInBrowser = { url -> viewModel.openUrlOrSearch(url) },
-                        onNotify = viewModel::showMessage
+                        onNotify = viewModel::showMessage,
+                        hiddenNetworkIds = savedHiddenNets,
+                        hiddenTokenIds = savedHiddenTokens,
+                        onAddCustomNetwork = viewModel::addCustomWeb3Network,
+                        onRemoveNetwork = viewModel::removeOrHideWeb3Network,
+                        onRestoreDefaultNetworks = viewModel::restoreDefaultWeb3Networks,
+                        onHideToken = viewModel::hideWeb3Token,
+                        onRestoreHiddenTokens = viewModel::restoreHiddenWeb3Tokens
                     )
                 }
 

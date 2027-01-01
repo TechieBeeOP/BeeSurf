@@ -32,16 +32,7 @@ class BeeSurfRepository(
     val sitePermissions: Flow<List<SitePermissionEntity>> = db.sitePermissionDao().observePermissions()
 
     suspend fun seedDefaultsIfEmpty() {
-        if (db.speedDialDao().count() == 0) {
-            db.speedDialDao().insertAll(
-                listOf(
-                    SpeedDialEntity(title = "ETH", url = "https://ethereum.org", iconKey = "ETH", sortOrder = 0),
-                    SpeedDialEntity(title = "Uniswap", url = "https://app.uniswap.org", iconKey = "UNISWAP", sortOrder = 1),
-                    SpeedDialEntity(title = "BTC", url = "https://bitcoin.org", iconKey = "BTC", sortOrder = 2),
-                    SpeedDialEntity(title = "SOL", url = "https://solana.com", iconKey = "SOL", sortOrder = 3)
-                )
-            )
-        }
+        // Default Speed Dial shortcuts permanently removed so fresh installs start clean.
         if (db.filterRuleDao().count() == 0) {
             db.filterRuleDao().insertAll(defaultAdFilterRules())
         }
