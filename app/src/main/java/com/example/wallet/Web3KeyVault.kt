@@ -310,14 +310,14 @@ class Web3KeyVault(private val context: Context) {
     }
 
     fun verifyPinForAction(pin: String): String? {
-        val lockLeft = getLockoutRemainingSeconds()
+        val lockLeft = remainingLockoutSeconds()
         if (lockLeft > 0) return "Too many failed attempts. Wait ${lockLeft}s."
         return if (verifyPin(pin)) {
             resetFailedPinAttempts()
             null
         } else {
             recordFailedPinAttempt()
-            val afterLock = getLockoutRemainingSeconds()
+            val afterLock = remainingLockoutSeconds()
             if (afterLock > 0) "Too many failed attempts. Locked for ${afterLock}s."
             else "Incorrect PIN"
         }
