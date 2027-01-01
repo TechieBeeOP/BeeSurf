@@ -208,7 +208,8 @@ fun BrowserScreen(
     }
     // Keep top inset stable so scrolling never resizes the web viewport or causes jump/stick loops;
     // the floating bottom bar overlays cleanly and slides away smoothly without relayout jitter.
-    val effectiveTopInsetDp = statusBarHeightDp + (if (pinnedExtensions.isNotEmpty() && !isEditingUrl) 82 else 50)
+    val compactStatusTopDp = (statusBarHeightDp - 14).coerceAtLeast(20)
+    val effectiveTopInsetDp = compactStatusTopDp + (if (pinnedExtensions.isNotEmpty() && !isEditingUrl) 74 else 42)
     val effectiveBottomInsetDp = 0
 
     LaunchedEffect(activeTab?.id, effectiveTopInsetDp, effectiveBottomInsetDp) {
@@ -301,8 +302,7 @@ fun BrowserScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 3.dp)
+                    .padding(start = 10.dp, end = 10.dp, top = compactStatusTopDp.dp, bottom = 2.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -312,7 +312,7 @@ fun BrowserScreen(
                     // Floating Circular Profile Avatar (or Private Mode indicator)
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
                             .border(
                                 width = 1.4.dp,
@@ -363,8 +363,8 @@ fun BrowserScreen(
                     LiquidGlassSurface(
                         modifier = Modifier
                             .weight(1f)
-                            .height(42.dp),
-                        shape = RoundedCornerShape(21.dp),
+                            .height(38.dp),
+                        shape = RoundedCornerShape(19.dp),
                         tone = GlassTone.FROSTED_DARK,
                         elevation = 10.dp,
                         borderWidth = 1.15.dp

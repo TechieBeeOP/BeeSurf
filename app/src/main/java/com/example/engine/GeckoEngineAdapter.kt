@@ -101,6 +101,10 @@ class GeckoEngineAdapter(
     init {
         snifferReady = { tabs.forEach { (id, handle) -> attachSniffer(handle.session, id) } }
         web3Ready = { tabs.forEach { (id, handle) -> attachWeb3Bridge(handle.session, id) } }
+        web3MessageListener = { json, sender ->
+            val matchedTabId = tabs.entries.firstOrNull { it.value.session === sender.session }?.key ?: lastActiveTabId
+            handleWeb3NativeMessage(json, matchedTabId)
+        }
         // Warm up Gecko and its add-ons at app start, so heavy extensions (MetaMask)
         // have time to start their background page before the user opens them.
         Handler(Looper.getMainLooper()).post { runCatching { runtime(context) } }
@@ -257,7 +261,9 @@ class GeckoEngineAdapter(
                 put("resultJson", resultJson ?: "null")
             }
         }
-        pending.complete(response)
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            pending.complete(response)
+        }
     }
     override fun captureThumbnail(tabId: String) = Unit
     override fun clearBrowsingCacheAndCookies(clearCookies: Boolean) = Unit
@@ -326,6 +332,46 @@ class GeckoEngineAdapter(
         }
     }
 
+    private fun handleWeb3NativeMessage(json: JSONObject, tabId: String): GeckoResult<Any>? {
+        if (json.optString("type") != "dapp_request") return null
+        val requestId = json.optString("requestId")
+        val method = json.optString("method")
+        val paramsJson = json.optString("paramsJson", "[]")
+        val originHost = json.optString("originHost").ifBlank { "unknown origin" }
+        if (method == "wallet_getPermissions") {
+            return GeckoResult.fromValue(JSONObject().put("resultJson", "[]"))
+        }
+        val allowed = setOf(
+            "eth_requestAccounts",
+            "eth_accounts",
+            "wallet_requestPermissions",
+            "personal_sign",
+            "eth_signTypedData_v4",
+            "wallet_switchEthereumChain",
+            "wallet_addEthereumChain"
+        )
+        if (method !in allowed) {
+            return GeckoResult.fromValue(
+                JSONObject().put("errorMessage", "Method not supported by BeeSurf Wallet: $method")
+            )
+        }
+        pendingDAppResults[requestId]?.let { return it }
+        val result = GeckoResult<Any>()
+        pendingDAppResults[requestId] = result
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            callbacks.onDAppRequest(
+                DAppBridgeRequest(
+                    requestId = requestId,
+                    tabId = tabId,
+                    originHost = originHost,
+                    method = method,
+                    payloadPreview = paramsJson
+                )
+            )
+        }
+        return result
+    }
+
     private fun attachWeb3Bridge(session: GeckoSession, tabId: String) {
         val extension = web3Extension ?: return
         runCatching {
@@ -338,39 +384,7 @@ class GeckoEngineAdapter(
                         sender: WebExtension.MessageSender
                     ): GeckoResult<Any>? {
                         val json = message as? JSONObject ?: return null
-                        if (json.optString("type") != "dapp_request") return null
-                        val requestId = json.optString("requestId")
-                        val method = json.optString("method")
-                        val paramsJson = json.optString("paramsJson", "[]")
-                        val originHost = json.optString("originHost").ifBlank { "unknown origin" }
-                        val allowed = setOf(
-                            "eth_requestAccounts",
-                            "eth_accounts",
-                            "wallet_requestPermissions",
-                            "personal_sign",
-                            "eth_signTypedData_v4",
-                            "wallet_switchEthereumChain",
-                            "wallet_addEthereumChain"
-                        )
-                        if (method !in allowed) {
-                            return GeckoResult.fromValue(
-                                JSONObject().put("errorMessage", "Method not supported by BeeSurf Wallet: $method")
-                            )
-                        }
-                        val result = GeckoResult<Any>()
-                        pendingDAppResults[requestId] = result
-                        android.os.Handler(android.os.Looper.getMainLooper()).post {
-                            callbacks.onDAppRequest(
-                                DAppBridgeRequest(
-                                    requestId = requestId,
-                                    tabId = tabId,
-                                    originHost = originHost,
-                                    method = method,
-                                    payloadPreview = paramsJson
-                                )
-                            )
-                        }
-                        return result
+                        return handleWeb3NativeMessage(json, tabId)
                     }
                 },
                 WEB3_NATIVE_APP
@@ -706,6 +720,9 @@ class GeckoEngineAdapter(
         private var web3Ready: (() -> Unit)? = null
 
         @Volatile
+        private var web3MessageListener: ((JSONObject, WebExtension.MessageSender) -> GeckoResult<Any>?)? = null
+
+        @Volatile
         private var mediaCandidateListener: ((JSONObject) -> Unit)? = null
 
         @Volatile
@@ -757,6 +774,16 @@ class GeckoEngineAdapter(
         private fun installBuiltInWeb3Wallet(runtime: GeckoRuntime) {
             runtime.webExtensionController.installBuiltIn(WEB3_WALLET_URI).accept(
                 { extension ->
+                    extension?.setMessageDelegate(object : WebExtension.MessageDelegate {
+                        override fun onMessage(
+                            nativeApp: String,
+                            message: Any,
+                            sender: WebExtension.MessageSender
+                        ): GeckoResult<Any>? {
+                            val json = message as? JSONObject ?: return null
+                            return web3MessageListener?.invoke(json, sender)
+                        }
+                    }, WEB3_NATIVE_APP)
                     web3Extension = extension
                     web3Ready?.invoke()
                 },

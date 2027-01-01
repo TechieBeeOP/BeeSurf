@@ -838,13 +838,19 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .height(28.dp)
+                                .height(72.dp)
                                 .pointerInput(Unit) {
-                                    detectVerticalDragGestures { _, dragAmount ->
-                                        if (dragAmount < -18f) {
-                                            viewModel.showBrowserChrome()
+                                    var totalDrag = 0f
+                                    detectVerticalDragGestures(
+                                        onDragStart = { totalDrag = 0f },
+                                        onVerticalDrag = { _, dragAmount ->
+                                            totalDrag += dragAmount
+                                            if (totalDrag < -24f) {
+                                                viewModel.showBrowserChrome()
+                                                totalDrag = 0f
+                                            }
                                         }
-                                    }
+                                    )
                                 }
                         )
                     }
