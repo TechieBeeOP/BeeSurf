@@ -16,14 +16,22 @@
     if (!data || data.source !== 'beesurf-web3-page') return;
 
     const { requestId, method, params } = data;
+    const payload = {
+      type: 'dapp_request',
+      requestId: String(requestId || ''),
+      method: String(method || ''),
+      paramsJson: JSON.stringify(params || []),
+      originHost: window.location.host || window.location.origin || ''
+    };
+
     try {
-      const response = await browser.runtime.sendNativeMessage('beesurf_web3', {
-        type: 'dapp_request',
-        requestId: String(requestId || ''),
-        method: String(method || ''),
-        paramsJson: JSON.stringify(params || []),
-        originHost: window.location.host || window.location.origin || ''
-      });
+      let response = null;
+      try {
+        response = await browser.runtime.sendMessage(payload);
+      } catch (_) {}
+      if (!response) {
+        response = await browser.runtime.sendNativeMessage('beesurf_web3', payload);
+      }
       window.postMessage({
         source: 'beesurf-web3-native',
         requestId,
