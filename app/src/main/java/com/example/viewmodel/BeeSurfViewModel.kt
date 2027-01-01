@@ -1874,7 +1874,7 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
-            val prefs = repository.preferences.preferences.first()
+            val prefs = repository.preferences.preferencesFlow.first()
             val current = SupportedWeb3Networks.parseCustomNetworks(prefs.customWeb3NetworksJson).toMutableList()
             val id = "eip155:$chainId"
             current.removeAll { it.id == id }
@@ -1905,7 +1905,7 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
 
     fun removeOrHideWeb3Network(networkId: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            val prefs = repository.preferences.preferences.first()
+            val prefs = repository.preferences.preferencesFlow.first()
             val custom = SupportedWeb3Networks.parseCustomNetworks(prefs.customWeb3NetworksJson).toMutableList()
             val hidden = prefs.hiddenWeb3NetworkIds.split(",").filter { it.isNotBlank() }.toMutableSet()
             val isCustom = custom.any { it.id == networkId }
@@ -1932,7 +1932,7 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
 
     fun restoreDefaultWeb3Networks() {
         viewModelScope.launch(Dispatchers.IO) {
-            val prefs = repository.preferences.preferences.first()
+            val prefs = repository.preferences.preferencesFlow.first()
             val custom = SupportedWeb3Networks.parseCustomNetworks(prefs.customWeb3NetworksJson)
             SupportedWeb3Networks.syncState(custom, emptySet())
             repository.preferences.updateHiddenWeb3NetworkIds("")
@@ -1943,7 +1943,7 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
 
     fun hideWeb3Token(tokenId: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            val prefs = repository.preferences.preferences.first()
+            val prefs = repository.preferences.preferencesFlow.first()
             val hidden = prefs.hiddenWeb3TokenIds.split(",").filter { it.isNotBlank() }.toMutableSet()
             hidden.add(tokenId)
             repository.preferences.updateHiddenWeb3TokenIds(hidden.joinToString(","))
