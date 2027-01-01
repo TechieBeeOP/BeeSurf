@@ -356,7 +356,7 @@ class GeckoEngineAdapter(
                         }
                         val result = GeckoResult<Any>()
                         pendingDAppResults[requestId] = result
-                        mainHandler.post {
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
                             callbacks.onDAppRequest(
                                 DAppBridgeRequest(
                                     requestId = requestId,
