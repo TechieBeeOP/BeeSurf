@@ -67,9 +67,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.GlassTone
+import com.example.ui.glass.GlassTone
 import com.example.ui.theme.GlassWhite
-import com.example.ui.theme.LiquidGlassSurface
+import com.example.ui.glass.LiquidGlassSurface
 import com.example.ui.theme.LocalGlassStyle
 
 enum class BrowserMenuItemId(
