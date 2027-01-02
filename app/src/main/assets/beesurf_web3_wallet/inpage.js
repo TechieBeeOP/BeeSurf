@@ -24,8 +24,16 @@
     if (!entry) return;
     pending.delete(data.requestId);
     if (data.errorMessage) {
-      const err = new Error(data.errorMessage);
-      err.code = 4001;
+      const msg = String(data.errorMessage);
+      const lower = msg.toLowerCase();
+      const err = new Error(msg);
+      if (lower.includes('not supported') || lower.includes('unsupported')) {
+        err.code = 4200;
+      } else if (lower.includes('unrecognized chain') || lower.includes('4902')) {
+        err.code = 4902;
+      } else {
+        err.code = 4001;
+      }
       entry.reject(err);
     } else {
       let parsed = null;
@@ -50,9 +58,13 @@
           }
           emit('accountsChanged', currentAccounts);
         }
-      } else if (entry.method === 'wallet_switchEthereumChain' && entry.params && entry.params[0] && entry.params[0].chainId) {
-        currentChainId = String(entry.params[0].chainId);
-        emit('chainChanged', currentChainId);
+      } else if ((entry.method === 'wallet_switchEthereumChain' || entry.method === 'wallet_addEthereumChain') && entry.params && entry.params[0] && entry.params[0].chainId) {
+        const raw = String(entry.params[0].chainId).trim().toLowerCase();
+        const hex = raw.startsWith('0x') ? raw : ('0x' + Number(raw).toString(16));
+        if (/^0x[0-9a-f]+$/i.test(hex)) {
+          currentChainId = hex;
+          emit('chainChanged', currentChainId);
+        }
       }
       entry.resolve(parsed);
     }
@@ -101,6 +113,9 @@
         emit('accountsChanged', []);
         return Promise.resolve(null);
       }
+      if (method === 'wallet_getCapabilities') {
+        return Promise.resolve({});
+      }
       const requestId = 'bs_' + (nextId++) + '_' + Date.now();
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
@@ -126,6 +141,10 @@
       });
     }
   };
+
+  try {
+    provider.providers = [provider];
+  } catch (_) {}
 
   // Non-destructive fallback: only claim window.ethereum if no other wallet extension owns it
   if (!window.ethereum) {

@@ -63,6 +63,7 @@ import com.example.widgets.HomeWidgetsState
 import com.example.widgets.HomeWidgetsStore
 import com.example.widgets.WeatherWidgetClient
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -72,6 +73,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -288,6 +291,77 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
                 val acc = if (wallet.isUnlocked) wallet.activeAccount?.evmAddress.orEmpty() else ""
                 val arrJson = if (acc.isNotBlank()) JSONArray().put(acc).toString() else "[]"
                 engine.resolveDAppRequest(request.tabId, request.requestId, arrJson, null)
+                return
+            }
+            if (request.method == "eth_chainId" || request.method == "net_version") {
+                viewModelScope.launch(Dispatchers.IO) {
+                    val prefs = repository.preferences.preferencesFlow.first()
+                    val net = SupportedWeb3Networks.byId(prefs.activeWeb3ChainId)
+                    val out = if (request.method == "eth_chainId") {
+                        JSONObject.quote(net.chainIdHex)
+                    } else {
+                        JSONObject.quote(net.chainId.toString())
+                    }
+                    withContext(Dispatchers.Main) {
+                        engine.resolveDAppRequest(request.tabId, request.requestId, out, null)
+                    }
+                }
+                return
+            }
+            val readOnlyRpcMethods = setOf(
+                "eth_gasPrice",
+                "eth_maxPriorityFeePerGas",
+                "eth_feeHistory",
+                "eth_blockNumber",
+                "eth_getBalance",
+                "eth_call",
+                "eth_estimateGas",
+                "eth_getTransactionCount",
+                "eth_getTransactionReceipt",
+                "eth_getTransactionByHash",
+                "eth_getCode"
+            )
+            if (request.method in readOnlyRpcMethods) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    val prefs = repository.preferences.preferencesFlow.first()
+                    val net = SupportedWeb3Networks.byId(prefs.activeWeb3ChainId)
+                    val rpcUrl = net.defaultRpcUrl
+                    val res = runCatching {
+                        val payload = JSONObject()
+                            .put("jsonrpc", "2.0")
+                            .put("id", 1)
+                            .put("method", request.method)
+                            .put("params", runCatching { JSONArray(request.payloadPreview) }.getOrDefault(JSONArray()))
+                        val mediaType = "application/json; charset=utf-8".toMediaType()
+                        val body = payload.toString().toRequestBody(mediaType)
+                        val httpReq = okhttp3.Request.Builder().url(rpcUrl).post(body).build()
+                        val client = okhttp3.OkHttpClient()
+                        client.newCall(httpReq).execute().use { resp ->
+                            val text = resp.body?.string().orEmpty()
+                            val json = JSONObject(text)
+                            if (json.has("error") && !json.isNull("error")) {
+                                Pair<String?, String?>(null, json.optJSONObject("error")?.optString("message") ?: "RPC error")
+                            } else {
+                                val rawResult = json.opt("result")
+                                val resultJson = when (rawResult) {
+                                    is String -> JSONObject.quote(rawResult)
+                                    null, JSONObject.NULL -> "null"
+                                    else -> rawResult.toString()
+                                }
+                                Pair<String?, String?>(resultJson, null)
+                            }
+                        }
+                    }.getOrElse { err ->
+                        if (request.method == "eth_gasPrice") {
+                            Pair(""0x3b9aca00"", null)
+                        } else {
+                            Pair(null, err.message ?: "RPC request failed")
+                        }
+                    }
+                    withContext(Dispatchers.Main) {
+                        engine.resolveDAppRequest(request.tabId, request.requestId, res.first, res.second)
+                    }
+                }
                 return
             }
             _uiState.update { state ->
@@ -1969,6 +2043,38 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
                 engine.resolveDAppRequest(req.tabId, req.requestId, "null", null)
             }
             "wallet_addEthereumChain" -> {
+                runCatching {
+                    val obj = JSONArray(req.payloadPreview).optJSONObject(0)
+                    val rawChain = obj?.optString("chainId").orEmpty().trim().lowercase()
+                    val chainIdLong = if (rawChain.startsWith("0x")) {
+                        rawChain.removePrefix("0x").toLongOrNull(16)
+                    } else {
+                        rawChain.toLongOrNull(10)
+                    }
+                    val chainName = obj?.optString("chainName").orEmpty()
+                    val rpcUrls = obj?.optJSONArray("rpcUrls")
+                    val rpcUrl = (0 until (rpcUrls?.length() ?: 0))
+                        .map { rpcUrls?.optString(it).orEmpty().trim() }
+                        .firstOrNull { SupportedWeb3Networks.isValidRpcUrl(it) }
+                        .orEmpty()
+                    val symbol = obj?.optJSONObject("nativeCurrency")?.optString("symbol").orEmpty().ifBlank { "ETH" }
+                    val explorer = obj?.optJSONArray("blockExplorerUrls")?.optString(0).orEmpty()
+                    val looksTestnet = chainName.contains("test", ignoreCase = true) ||
+                        chainName.contains("sepolia", ignoreCase = true) ||
+                        chainName.contains("holesky", ignoreCase = true) ||
+                        chainName.contains("amoy", ignoreCase = true) ||
+                        chainName.contains("devnet", ignoreCase = true)
+                    if (chainIdLong != null && chainIdLong > 0L && rpcUrl.isNotBlank()) {
+                        addCustomWeb3Network(
+                            name = chainName.ifBlank { "Chain $chainIdLong" },
+                            rpcUrl = rpcUrl,
+                            chainId = chainIdLong,
+                            symbol = symbol,
+                            explorerBaseUrl = explorer,
+                            isTestnet = looksTestnet
+                        )
+                    }
+                }
                 engine.resolveDAppRequest(req.tabId, req.requestId, "null", null)
             }
             "personal_sign" -> {

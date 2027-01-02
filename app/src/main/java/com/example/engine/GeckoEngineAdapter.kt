@@ -631,6 +631,9 @@ class GeckoEngineAdapter(
         if (method == "wallet_revokePermissions") {
             return GeckoResult.fromValue(JSONObject().put("resultJson", "null"))
         }
+        if (method == "wallet_getCapabilities") {
+            return GeckoResult.fromValue(JSONObject().put("resultJson", "{}"))
+        }
         val allowed = setOf(
             "eth_requestAccounts",
             "eth_accounts",
@@ -638,16 +641,22 @@ class GeckoEngineAdapter(
             "personal_sign",
             "eth_signTypedData_v4",
             "wallet_switchEthereumChain",
-            "wallet_addEthereumChain"
+            "wallet_addEthereumChain",
+            "eth_chainId",
+            "net_version",
+            "eth_gasPrice",
+            "eth_maxPriorityFeePerGas",
+            "eth_feeHistory",
+            "eth_blockNumber",
+            "eth_getBalance",
+            "eth_call",
+            "eth_estimateGas",
+            "eth_getTransactionCount",
+            "eth_getTransactionReceipt",
+            "eth_getTransactionByHash",
+            "eth_getCode"
         )
         if (method !in allowed) {
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                android.widget.Toast.makeText(
-                    context,
-                    "Web3 unsupported: $method",
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
-            }
             return GeckoResult.fromValue(
                 JSONObject().put("errorMessage", "Method not supported by BeeSurf Wallet: $method")
             )
@@ -656,11 +665,6 @@ class GeckoEngineAdapter(
         val result = GeckoResult<Any>()
         pendingDAppResults[requestId] = result
         android.os.Handler(android.os.Looper.getMainLooper()).post {
-            android.widget.Toast.makeText(
-                context,
-                "Web3 request: $method ($originHost)",
-                android.widget.Toast.LENGTH_SHORT
-            ).show()
             callbacks.onDAppRequest(
                 DAppBridgeRequest(
                     requestId = requestId,

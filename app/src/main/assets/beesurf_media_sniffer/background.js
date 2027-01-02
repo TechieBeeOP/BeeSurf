@@ -30,13 +30,56 @@
 
   connectNativePort();
 
+  const YT_ITAG_LABELS = {
+    "18": "360p (MP4+Audio)",
+    "22": "720p (MP4+Audio)",
+    "37": "1080p (MP4+Audio)",
+    "134": "360p Video",
+    "135": "480p Video",
+    "136": "720p Video",
+    "137": "1080p Video",
+    "140": "Audio (M4A)",
+    "243": "360p WebM",
+    "244": "480p WebM",
+    "247": "720p WebM",
+    "248": "1080p WebM",
+    "251": "Audio (Opus/WebM)"
+  };
+
+  function getYtQualityHint(rawUrl) {
+    try {
+      const u = new URL(rawUrl);
+      if (!u.hostname.toLowerCase().includes("googlevideo.com")) return "";
+      const itag = u.searchParams.get("itag") || "";
+      const mime = (u.searchParams.get("mime") || "").toLowerCase();
+      const label = YT_ITAG_LABELS[itag] || (mime.includes("audio") ? "Audio" : (mime.includes("video") ? "Video" : ""));
+      const clen = Number(u.searchParams.get("clen") || 0);
+      if (clen > 0 && label) {
+        return label + " · " + (clen / (1024 * 1024)).toFixed(1) + " MB";
+      }
+      return label;
+    } catch (_e) {
+      return "";
+    }
+  }
+
   function normalizeStreamUrl(rawUrl) {
     try {
       const u = new URL(rawUrl);
       const host = u.hostname.toLowerCase();
-      // YouTube videoplayback: strip byte-range chunk params to recover full stream URL
+      // YouTube videoplayback: keep auth params intact and request full range via clen to avoid 31B UMP/SABR stub
       if (host.includes("googlevideo.com") && u.pathname.includes("/videoplayback")) {
-        ["range", "rn", "rbuf", "alr", "ump", "srfvp"].forEach((k) => u.searchParams.delete(k));
+        const clen = Number(u.searchParams.get("clen") || 0);
+        const isUmpOrSabr = u.searchParams.get("ump") === "1" || u.searchParams.get("sabr") === "1";
+        if (isUmpOrSabr && !(clen > 0)) {
+          return "";
+        }
+        ["rn", "rbuf"].forEach((k) => u.searchParams.delete(k));
+        if (clen > 0) {
+          u.searchParams.set("range", "0-" + (clen - 1));
+          u.searchParams.delete("ump");
+          u.searchParams.delete("alr");
+        }
         return u.toString();
       }
       // Facebook / Instagram DASH CDN: strip bytestart/byteend to get full stream URL
@@ -51,7 +94,8 @@
   function reportCandidate(payload) {
     if (!payload || !payload.url || typeof payload.url !== "string") return;
     const url = normalizeStreamUrl(payload.url.trim());
-    if (!/^https?:\/\//i.test(url)) return;
+    if (!url || !/^https?:\/\//i.test(url)) return;
+    const qHint = payload.quality || getYtQualityHint(url);
     if (seenUrls.has(url) && !payload.force) return;
     seenUrls.add(url);
     if (seenUrls.size > 400) {
@@ -64,7 +108,7 @@
       url: url,
       title: String(payload.title || ""),
       referer: String(payload.referer || ""),
-      quality: String(payload.quality || ""),
+      quality: String(qHint || ""),
       userAgent: navigator.userAgent || "",
       duration: Number(payload.duration || 0) || 0,
       isDrm: Boolean(payload.isDrm)
@@ -97,11 +141,21 @@
       const isAdaptiveStream = /googlevideo\.com\/videoplayback/i.test(url) || ((/fbcdn\.net|cdninstagram\.com/i.test(url)) && MEDIA_TYPE_RE.test(contentType));
       if (isAdaptiveStream || MEDIA_EXT_RE.test(url) || MEDIA_TYPE_RE.test(contentType)) {
         if (/\.ts(\?|$|#)/i.test(url) || /\.m4s(\?|$|#)/i.test(url)) return;
-        reportCandidate({
-          url: url,
-          referer: details.originUrl || details.documentUrl || "",
-          tabId: details.tabId
-        });
+        const emitWithTitle = (tabTitle) => {
+          reportCandidate({
+            url: url,
+            title: tabTitle || "",
+            referer: details.originUrl || details.documentUrl || "",
+            tabId: details.tabId
+          });
+        };
+        if (details.tabId != null && details.tabId >= 0 && browser.tabs && browser.tabs.get) {
+          browser.tabs.get(details.tabId)
+            .then((t) => emitWithTitle(t && t.title ? t.title : ""))
+            .catch(() => emitWithTitle(""));
+        } else {
+          emitWithTitle("");
+        }
       }
     },
     { urls: ["<all_urls>"] },
