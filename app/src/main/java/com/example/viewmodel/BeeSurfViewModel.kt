@@ -1245,7 +1245,8 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
                 }
                 val json = repository.exportLocalBackupJson(
                     cookies = cookies,
-                    passphrase = if (includeLogins) passphrase else null
+                    passphrase = if (includeLogins) passphrase else null,
+                    context = app
                 )
                 app.contentResolver.openOutputStream(uri)?.use { out ->
                     out.write(json.toByteArray(Charsets.UTF_8))
@@ -1269,14 +1270,18 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
             try {
                 val raw = app.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                     ?: throw IllegalStateException("Empty file")
-                val summary = repository.importLocalBackupJson(raw, passphrase)
+                val summary = repository.importLocalBackupJson(raw, passphrase, app)
                 var cookieMsg = ""
                 if (summary.cookies != null && summary.cookies.length() > 0) {
                     val (imported, failed) = GeckoEngineAdapter.importCookiesJson(summary.cookies)
                     cookieMsg = ", $imported logins/cookies restored" + if (failed > 0) " ($failed skipped)" else ""
                 }
+                val extras = buildList {
+                    if (summary.avatarRestored) add("avatar")
+                    if (summary.wallpaperRestored) add("wallpaper")
+                }.joinToString(", ").let { if (it.isNotEmpty()) ", $it" else "" }
                 showMessage(
-                    "Restored settings, ${summary.bookmarksRestored} bookmarks, ${summary.speedDialRestored} shortcuts$cookieMsg"
+                    "Restored settings, ${summary.bookmarksRestored} bookmarks, ${summary.historyRestored} history, ${summary.tabsRestored} tabs, ${summary.speedDialRestored} shortcuts$extras$cookieMsg"
                 )
             } catch (e: Exception) {
                 showMessage("Import failed: ${e.message}")
