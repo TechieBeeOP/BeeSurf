@@ -219,11 +219,53 @@ fun Web3WalletScreen(
         )
         raw.filterNot { it.id in hiddenTokenIds }
     }
-    val allChainsTokenEntries = remember(activeNetworks, tokenList, activeNetwork, hiddenTokenIds) {
+    val cachedTokensByChain = remember { androidx.compose.runtime.mutableStateMapOf<String, List<WalletTokenAsset>>() }
+    LaunchedEffect(activeNetwork.id, tokenList) {
+        if (tokenList.isNotEmpty()) {
+            cachedTokensByChain[activeNetwork.id] = tokenList
+        }
+    }
+    LaunchedEffect(activeAccount?.id, showAllChains, activeNetworks.map { it.id }.joinToString(",")) {
+        val acc = activeAccount ?: return@LaunchedEffect
+        val client = com.example.wallet.Web3RpcClient()
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            activeNetworks.forEach { net ->
+                if (net.id != activeNetwork.id) {
+                    val customForNet = walletState.customTokens.filter { it.chainId == net.id }
+                    val res = client.fetchTelemetry(net, acc, "", customForNet)
+                    res.onSuccess { tel ->
+                        val fetched = tel.tokens.ifEmpty {
+                            listOf(
+                                WalletTokenAsset(
+                                    id = "${net.id}:native",
+                                    symbol = net.symbol,
+                                    name = net.name,
+                                    contractAddress = null,
+                                    decimals = if (net.family == ChainFamily.EVM) 18 else 9,
+                                    isNative = true,
+                                    isCustom = false,
+                                    rawBalance = tel.rawNativeBalance,
+                                    formattedBalance = tel.balanceFormatted
+                                )
+                            )
+                        }
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            cachedTokensByChain[net.id] = fetched
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val allChainsTokenEntries = remember(activeNetworks, tokenList, activeNetwork, hiddenTokenIds, cachedTokensByChain.toMap()) {
         buildList<Pair<String, WalletTokenAsset>> {
             activeNetworks.forEach { net ->
+                val cachedForNet = cachedTokensByChain[net.id]
                 if (net.id == activeNetwork.id) {
                     tokenList.forEach { add(net.id to it) }
+                } else if (!cachedForNet.isNullOrEmpty()) {
+                    cachedForNet.filterNot { it.id in hiddenTokenIds }.forEach { add(net.id to it) }
                 } else {
                     val nativeId = "${net.id}:native"
                     if (nativeId !in hiddenTokenIds) {

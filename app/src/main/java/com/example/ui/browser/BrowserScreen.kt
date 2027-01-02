@@ -209,7 +209,7 @@ fun BrowserScreen(
     // Keep top inset stable so scrolling never resizes the web viewport or causes jump/stick loops;
     // the floating bottom bar overlays cleanly and slides away smoothly without relayout jitter.
     val compactStatusTopDp = (statusBarHeightDp - 16).coerceAtLeast(18)
-    val effectiveTopInsetDp = 0
+    val effectiveTopInsetDp = compactStatusTopDp + (if (pinnedExtensions.isNotEmpty() && !isEditingUrl) 76 else 44)
     val effectiveBottomInsetDp = 0
 
     LaunchedEffect(activeTab?.id, effectiveTopInsetDp, effectiveBottomInsetDp) {
@@ -331,6 +331,7 @@ fun BrowserScreen(
                                     .clickable(role = Role.Button, onClick = onOpenVideoGrabber),
                                 shape = CircleShape,
                                 tone = GlassTone.FROSTED_DARK,
+                                solidSurfaceAlpha = if (chromeIsDark) 0.78f else 0.82f,
                                 elevation = 10.dp,
                                 borderWidth = 1.15.dp
                             ) {
@@ -388,6 +389,7 @@ fun BrowserScreen(
                             .height(38.dp),
                         shape = RoundedCornerShape(19.dp),
                         tone = GlassTone.FROSTED_DARK,
+                        solidSurfaceAlpha = if (chromeIsDark) 0.78f else 0.82f,
                         elevation = 10.dp,
                         borderWidth = 1.15.dp
                     ) {

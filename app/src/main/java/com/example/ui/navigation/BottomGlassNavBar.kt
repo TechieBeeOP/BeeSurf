@@ -113,9 +113,9 @@ fun BottomGlassNavBar(
 
     // Dual-theme balanced semi-frosted ("half-blur") glass capsule:
     // Keeps a subtle hint of the page colors underneath while keeping icons/labels crisp.
-    val navTint = if (isDark) Color(0xFF0F172A).copy(alpha = 0.62f) else Color(0xFFFFFFFF).copy(alpha = 0.64f)
-    val navFallback = if (isDark) Color(0xFF0F172A).copy(alpha = 0.66f) else Color(0xFFFFFFFF).copy(alpha = 0.70f)
-    val navBorder = if (isDark) Color.White.copy(alpha = 0.18f) else Color(0xFF0F172A).copy(alpha = 0.12f)
+    val navTint = if (isDark) Color(0xFF0F172A).copy(alpha = 0.80f) else Color(0xFFFFFFFF).copy(alpha = 0.84f)
+    val navFallback = if (isDark) Color(0xFF0F172A).copy(alpha = 0.84f) else Color(0xFFFFFFFF).copy(alpha = 0.88f)
+    val navBorder = if (isDark) Color.White.copy(alpha = 0.22f) else Color(0xFF0F172A).copy(alpha = 0.15f)
     val navCapsuleShape = RoundedCornerShape(33.dp)
     val navHazeStyle = remember(navTint, navFallback, isDark) {
         HazeStyle(
