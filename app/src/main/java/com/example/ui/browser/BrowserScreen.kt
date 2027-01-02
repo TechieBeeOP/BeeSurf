@@ -208,7 +208,7 @@ fun BrowserScreen(
     }
     // Keep top inset stable so scrolling never resizes the web viewport or causes jump/stick loops;
     // the floating bottom bar overlays cleanly and slides away smoothly without relayout jitter.
-    val compactStatusTopDp = (statusBarHeightDp - 16).coerceAtLeast(18)
+    val compactStatusTopDp = statusBarHeightDp.coerceAtLeast(24) + 2
     val effectiveTopInsetDp = compactStatusTopDp + (if (pinnedExtensions.isNotEmpty() && !isEditingUrl) 76 else 44)
     val effectiveBottomInsetDp = 0
 

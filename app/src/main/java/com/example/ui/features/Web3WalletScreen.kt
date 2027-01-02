@@ -1196,6 +1196,7 @@ fun Web3WalletScreen(
                                         TokenListRow(
                                             token = token,
                                             networkId = entryNetId,
+                                            unitUsdPrice = liveUsdPrices[token.symbol.uppercase()] ?: 0.0,
                                             palette = palette,
                                             onTapToSend = {
                                                 if (entryNetId != activeNetwork.id) {
@@ -1691,10 +1692,26 @@ private fun WalletCircleActionButton(
 private fun TokenListRow(
     token: WalletTokenAsset,
     networkId: String,
+    unitUsdPrice: Double,
     palette: WalletGlassPalette,
     onTapToSend: () -> Unit,
     onDeleteCustom: (() -> Unit)?
 ) {
+    val cleanAmount = remember(token.formattedBalance) {
+        token.formattedBalance
+            .replace(",", "")
+            .removePrefix("<")
+            .trim()
+            .toDoubleOrNull() ?: 0.0
+    }
+    val rowUsdText = remember(cleanAmount, unitUsdPrice) {
+        val usdVal = cleanAmount * unitUsdPrice
+        when {
+            usdVal <= 0.0 -> "$0.00"
+            usdVal < 0.01 -> "<$0.01"
+            else -> String.format(java.util.Locale.US, "$%.2f", usdVal)
+        }
+    }
     val avatarColor = remember(token.symbol) {
         when (token.symbol.uppercase()) {
             "ETH", "WETH", "SEPOLIAETH" -> Color(0xFF627EEA)
@@ -1759,7 +1776,7 @@ private fun TokenListRow(
 
         Column(horizontalAlignment = Alignment.End) {
             Text(
-                text = token.formattedBalance,
+                text = "${token.formattedBalance} ${token.symbol}",
                 style = MaterialTheme.typography.titleSmall.copy(
                     fontFamily = JetBrainsMono,
                     fontWeight = FontWeight.Bold
@@ -1767,8 +1784,10 @@ private fun TokenListRow(
                 color = palette.primaryText
             )
             Text(
-                text = token.symbol,
-                style = MaterialTheme.typography.labelSmall,
+                text = rowUsdText,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = JetBrainsMono
+                ),
                 color = palette.secondaryText
             )
         }

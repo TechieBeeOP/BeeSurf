@@ -29,8 +29,19 @@
       try {
         response = await browser.runtime.sendMessage(payload);
       } catch (_) {}
-      if (!response) {
-        response = await browser.runtime.sendNativeMessage('beesurf_web3', payload);
+      const hasValidResult = response && (
+        (response.resultJson !== undefined && response.resultJson !== null) ||
+        Boolean(response.errorMessage)
+      );
+      if (!hasValidResult) {
+        try {
+          response = await browser.runtime.sendNativeMessage('beesurf_web3', payload);
+        } catch (nativeErr) {
+          response = {
+            resultJson: null,
+            errorMessage: nativeErr && nativeErr.message ? nativeErr.message : 'Native bridge unavailable'
+          };
+        }
       }
       window.postMessage({
         source: 'beesurf-web3-native',

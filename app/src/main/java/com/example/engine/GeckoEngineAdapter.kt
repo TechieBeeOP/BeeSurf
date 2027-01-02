@@ -47,10 +47,13 @@ class GeckoEngineAdapter(
 
     private class TabHandle(
         val session: GeckoSession,
-        val view: GeckoView,
+        var view: GeckoView,
         val container: FrameLayout,
-        val isPrivate: Boolean
+        val isPrivate: Boolean,
+        var backend: Int
     )
+
+    private val lastReportedScrollY = ConcurrentHashMap<String, Int>()
 
     init {
         statusListener = { message -> callbacks.onEngineNotice(message) }
@@ -150,8 +153,9 @@ class GeckoEngineAdapter(
         val session = GeckoSession(
             GeckoSessionSettings.Builder().usePrivateMode(isPrivate).build()
         )
+        val initialBackend = if (useGlassyTextureBackend) GeckoView.BACKEND_TEXTURE_VIEW else GeckoView.BACKEND_SURFACE_VIEW
         val view = GeckoView(context).apply {
-            setViewBackend(if (useGlassyTextureBackend) GeckoView.BACKEND_TEXTURE_VIEW else GeckoView.BACKEND_SURFACE_VIEW)
+            setViewBackend(initialBackend)
         }
         val density = context.resources.displayMetrics.density
         val triggerPx = (92f * density)
@@ -272,13 +276,169 @@ class GeckoEngineAdapter(
         }
 
         attachDelegates(session, tabId, isPrivate)
+        session.setPromptDelegate(object : GeckoSession.PromptDelegate {
+            override fun onFilePrompt(
+                session: GeckoSession,
+                prompt: GeckoSession.PromptDelegate.FilePrompt
+            ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? {
+                val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                val allowMultiple = prompt.type == GeckoSession.PromptDelegate.FilePrompt.Type.MULTIPLE
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    val opened = FileUploadBridge.openForGecko(
+                        acceptTypes = prompt.mimeTypes,
+                        allowMultiple = allowMultiple
+                    ) { uris ->
+                        if (uris.isNullOrEmpty()) {
+                            result.complete(prompt.dismiss())
+                        } else if (allowMultiple) {
+                            result.complete(prompt.confirm(context, uris))
+                        } else {
+                            result.complete(prompt.confirm(context, uris.first()))
+                        }
+                    }
+                    if (!opened) {
+                        result.complete(prompt.dismiss())
+                    }
+                }
+                return result
+            }
+        })
+        session.setPermissionDelegate(object : GeckoSession.PermissionDelegate {
+            override fun onAndroidPermissionsRequest(
+                session: GeckoSession,
+                permissions: Array<out String>?,
+                callback: GeckoSession.PermissionDelegate.Callback
+            ) {
+                val needed = permissions?.filter {
+                    androidx.core.content.ContextCompat.checkSelfPermission(context, it) !=
+                        android.content.pm.PackageManager.PERMISSION_GRANTED
+                }.orEmpty()
+                if (needed.isEmpty()) {
+                    callback.grant()
+                    return
+                }
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    val started = FileUploadBridge.requestPermissions(needed.toTypedArray()) { results ->
+                        if (results.values.all { it }) {
+                            callback.grant()
+                        } else {
+                            callback.reject()
+                        }
+                    }
+                    if (!started) callback.reject()
+                }
+            }
+
+            override fun onContentPermissionRequest(
+                session: GeckoSession,
+                perm: GeckoSession.PermissionDelegate.ContentPermission
+            ): GeckoResult<Int>? {
+                return when (perm.permission) {
+                    GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION -> {
+                        val fine = androidx.core.content.ContextCompat.checkSelfPermission(
+                            context,
+                            android.Manifest.permission.ACCESS_FINE_LOCATION
+                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                        val coarse = androidx.core.content.ContextCompat.checkSelfPermission(
+                            context,
+                            android.Manifest.permission.ACCESS_COARSE_LOCATION
+                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                        if (fine || coarse) {
+                            GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW)
+                        } else {
+                            val res = GeckoResult<Int>()
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                val started = FileUploadBridge.requestPermissions(
+                                    arrayOf(
+                                        android.Manifest.permission.ACCESS_FINE_LOCATION,
+                                        android.Manifest.permission.ACCESS_COARSE_LOCATION
+                                    )
+                                ) { map ->
+                                    val ok = map.values.any { it }
+                                    res.complete(
+                                        if (ok) GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
+                                        else GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+                                    )
+                                }
+                                if (!started) res.complete(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
+                            }
+                            res
+                        }
+                    }
+                    GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE,
+                    GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE,
+                    GeckoSession.PermissionDelegate.PERMISSION_PERSISTENT_STORAGE,
+                    GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION,
+                    GeckoSession.PermissionDelegate.PERMISSION_MEDIA_KEY_SYSTEM_ACCESS ->
+                        GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW)
+                    else ->
+                        GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW)
+                }
+            }
+
+            override fun onMediaPermissionRequest(
+                session: GeckoSession,
+                uri: String,
+                video: Array<out GeckoSession.PermissionDelegate.MediaSource>?,
+                audio: Array<out GeckoSession.PermissionDelegate.MediaSource>?,
+                callback: GeckoSession.PermissionDelegate.MediaCallback
+            ) {
+                val chosenVideo = video?.firstOrNull()
+                val chosenAudio = audio?.firstOrNull()
+                val required = mutableListOf<String>()
+                if (chosenVideo != null &&
+                    androidx.core.content.ContextCompat.checkSelfPermission(
+                        context,
+                        android.Manifest.permission.CAMERA
+                    ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) {
+                    required.add(android.Manifest.permission.CAMERA)
+                }
+                if (chosenAudio != null &&
+                    androidx.core.content.ContextCompat.checkSelfPermission(
+                        context,
+                        android.Manifest.permission.RECORD_AUDIO
+                    ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) {
+                    required.add(android.Manifest.permission.RECORD_AUDIO)
+                }
+                if (required.isEmpty()) {
+                    callback.grant(chosenVideo, chosenAudio)
+                    return
+                }
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    val started = FileUploadBridge.requestPermissions(required.toTypedArray()) { results ->
+                        val v = if (chosenVideo != null &&
+                            (results[android.Manifest.permission.CAMERA] == true ||
+                                androidx.core.content.ContextCompat.checkSelfPermission(
+                                    context,
+                                    android.Manifest.permission.CAMERA
+                                ) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                        ) chosenVideo else null
+                        val a = if (chosenAudio != null &&
+                            (results[android.Manifest.permission.RECORD_AUDIO] == true ||
+                                androidx.core.content.ContextCompat.checkSelfPermission(
+                                    context,
+                                    android.Manifest.permission.RECORD_AUDIO
+                                ) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                        ) chosenAudio else null
+                        if (v != null || a != null) {
+                            callback.grant(v, a)
+                        } else {
+                            callback.reject()
+                        }
+                    }
+                    if (!started) callback.reject()
+                }
+            }
+        })
         session.open(runtime(context))
         GeckoAddonManager.attachSession(session)
         attachSniffer(session, tabId)
         attachWeb3Bridge(session, tabId)
         view.setSession(session)
 
-        tabs[tabId] = TabHandle(session, view, container, isPrivate)
+        tabs[tabId] = TabHandle(session, view, container, isPrivate, initialBackend)
         markTabActive(tabId)
         applyDesktopMode(tabId, reloadAfter = false)
         applyInsets(tabId)
@@ -479,6 +639,13 @@ class GeckoEngineAdapter(
             "wallet_addEthereumChain"
         )
         if (method !in allowed) {
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                android.widget.Toast.makeText(
+                    context,
+                    "Web3 unsupported: $method",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
             return GeckoResult.fromValue(
                 JSONObject().put("errorMessage", "Method not supported by BeeSurf Wallet: $method")
             )
@@ -487,6 +654,11 @@ class GeckoEngineAdapter(
         val result = GeckoResult<Any>()
         pendingDAppResults[requestId] = result
         android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(
+                context,
+                "Web3 request: $method ($originHost)",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
             callbacks.onDAppRequest(
                 DAppBridgeRequest(
                     requestId = requestId,
@@ -582,9 +754,11 @@ class GeckoEngineAdapter(
 
         session.setScrollDelegate(object : GeckoSession.ScrollDelegate {
             override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) {
-                val prev = lastScrollY.put(tabId, scrollY) ?: scrollY
-                val dy = scrollY - prev
-                if (dy != 0 || scrollY <= 0) {
+                lastScrollY[tabId] = scrollY
+                val lastReported = lastReportedScrollY[tabId] ?: scrollY
+                val dy = scrollY - lastReported
+                if (kotlin.math.abs(dy) >= 24 || (scrollY <= 4 && lastReported > 4)) {
+                    lastReportedScrollY[tabId] = scrollY
                     callbacks.onScrollDirectionChanged(tabId, dy, scrollY)
                 }
             }
@@ -891,7 +1065,25 @@ class GeckoEngineAdapter(
                 val snapshot = synchronized(activeAdapters) { activeAdapters.toList() }
                 snapshot.forEach { adapter ->
                     adapter.tabs.values.forEach { handle ->
-                        runCatching { handle.view.setViewBackend(targetBackend) }
+                        runCatching {
+                            val oldView = handle.view
+                            if (handle.backend == targetBackend) return@runCatching
+                            val parent = handle.container
+                            val idx = parent.indexOfChild(oldView).coerceAtLeast(0)
+                            val lp = oldView.layoutParams ?: FrameLayout.LayoutParams(
+                                FrameLayout.LayoutParams.MATCH_PARENT,
+                                FrameLayout.LayoutParams.MATCH_PARENT
+                            )
+                            val newView = GeckoView(oldView.context).apply {
+                                setViewBackend(targetBackend)
+                            }
+                            oldView.releaseSession()
+                            parent.removeView(oldView)
+                            parent.addView(newView, idx, lp)
+                            newView.setSession(handle.session)
+                            handle.view = newView
+                            handle.backend = targetBackend
+                        }
                     }
                 }
             }

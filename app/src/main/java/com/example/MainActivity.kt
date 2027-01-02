@@ -104,6 +104,15 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: BeeSurfViewModel by viewModels()
 
+    private var pendingPermCallback: ((Map<String, Boolean>) -> Unit)? = null
+
+    private val runtimePermissionsLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+            val cb = pendingPermCallback
+            pendingPermCallback = null
+            cb?.invoke(results)
+        }
+
     private val fileUploadLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             FileUploadBridge.onResult(result.resultCode, result.data)
@@ -113,11 +122,39 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         FileUploadBridge.launcher = { intent -> fileUploadLauncher.launch(intent) }
+        FileUploadBridge.runtimePermissionLauncher = { perms, callback ->
+            pendingPermCallback = callback
+            runtimePermissionsLauncher.launch(perms)
+        }
 
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
+
+        // Request the highest supported display refresh rate (e.g. 120Hz) so scrolling stays fluid across all themes
+        runCatching {
+            val currentDisplay = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                display
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay
+            }
+            val modes = currentDisplay?.supportedModes
+            if (!modes.isNullOrEmpty()) {
+                val curMode = currentDisplay.mode
+                val sameResModes = modes.filter {
+                    it.physicalWidth == curMode.physicalWidth && it.physicalHeight == curMode.physicalHeight
+                }
+                val bestMode = (if (sameResModes.isNotEmpty()) sameResModes else modes.toList())
+                    .maxByOrNull { it.refreshRate }
+                if (bestMode != null) {
+                    val lp = window.attributes
+                    lp.preferredDisplayModeId = bestMode.modeId
+                    window.attributes = lp
+                }
+            }
+        }
 
         handleExternalIntent(intent)
 
@@ -128,6 +165,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         FileUploadBridge.launcher = null
+        FileUploadBridge.runtimePermissionLauncher = null
+        pendingPermCallback = null
         if (isFinishing) FileUploadBridge.cancel()
         super.onDestroy()
     }

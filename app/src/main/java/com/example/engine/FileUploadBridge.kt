@@ -8,15 +8,29 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 
 /**
- * Connects a WebView `<input type="file">` request to the Activity that can open the system picker.
- * The WebViews are built with the application context, so they cannot start the picker themselves.
- * All calls happen on the main thread.
+ * Connects both WebView and GeckoView `<input type="file">` requests (plus GeckoView
+ * runtime Android permission requests) to the active Activity.
  */
 object FileUploadBridge {
 
     var launcher: ((Intent) -> Unit)? = null
+    var runtimePermissionLauncher: ((Array<String>, (Map<String, Boolean>) -> Unit) -> Unit)? = null
 
-    private var pending: ValueCallback<Array<Uri>>? = null
+    private var pendingWebView: ValueCallback<Array<Uri>>? = null
+    private var pendingGecko: ((Array<Uri>?) -> Unit)? = null
+
+    fun requestPermissions(
+        permissions: Array<String>,
+        onResult: (Map<String, Boolean>) -> Unit
+    ): Boolean {
+        val req = runtimePermissionLauncher ?: return false
+        return try {
+            req(permissions, onResult)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     fun open(
         callback: ValueCallback<Array<Uri>>,
@@ -24,19 +38,49 @@ object FileUploadBridge {
     ): Boolean {
         cancel()
         val launch = launcher ?: return false
-        pending = callback
+        pendingWebView = callback
         return try {
-            launch(buildIntent(params))
+            val accepted = params?.acceptTypes.orEmpty()
+                .flatMap { it.split(",") }
+                .map { it.trim().lowercase() }
+                .filter { it.isNotEmpty() }
+            val allowMultiple = params?.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
+            launch(buildIntent(accepted, allowMultiple))
             true
         } catch (_: Exception) {
-            pending = null
+            pendingWebView = null
+            false
+        }
+    }
+
+    fun openForGecko(
+        acceptTypes: Array<String>?,
+        allowMultiple: Boolean,
+        onComplete: (Array<Uri>?) -> Unit
+    ): Boolean {
+        cancel()
+        val launch = launcher ?: return false
+        pendingGecko = onComplete
+        return try {
+            val accepted = acceptTypes.orEmpty()
+                .flatMap { it.split(",") }
+                .map { it.trim().lowercase() }
+                .filter { it.isNotEmpty() }
+            launch(buildIntent(accepted, allowMultiple))
+            true
+        } catch (_: Exception) {
+            pendingGecko = null
             false
         }
     }
 
     fun onResult(resultCode: Int, data: Intent?) {
-        val callback = pending ?: return
-        pending = null
+        val wvCallback = pendingWebView
+        val geckoCallback = pendingGecko
+        pendingWebView = null
+        pendingGecko = null
+        if (wvCallback == null && geckoCallback == null) return
+
         val uris = mutableListOf<Uri>()
         if (resultCode == Activity.RESULT_OK && data != null) {
             val clip = data.clipData
@@ -46,20 +90,19 @@ object FileUploadBridge {
                 data.data?.let { uris.add(it) }
             }
         }
-        // WebView keeps the input blocked until the callback is answered, so always answer it.
-        callback.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())
+        val result = if (uris.isEmpty()) null else uris.toTypedArray()
+        wvCallback?.onReceiveValue(result)
+        geckoCallback?.invoke(result)
     }
 
     fun cancel() {
-        pending?.onReceiveValue(null)
-        pending = null
+        pendingWebView?.onReceiveValue(null)
+        pendingWebView = null
+        pendingGecko?.invoke(null)
+        pendingGecko = null
     }
 
-    private fun buildIntent(params: WebChromeClient.FileChooserParams?): Intent {
-        val accepted = params?.acceptTypes.orEmpty()
-            .flatMap { it.split(",") }
-            .map { it.trim().lowercase() }
-            .filter { it.isNotEmpty() }
+    private fun buildIntent(accepted: List<String>, allowMultiple: Boolean): Intent {
         val mimeTypes = accepted.map { type ->
             if (type.startsWith(".")) {
                 MimeTypeMap.getSingleton().getMimeTypeFromExtension(type.removePrefix("."))
@@ -74,7 +117,7 @@ object FileUploadBridge {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = filter.singleOrNull() ?: "*/*"
             if (filter.size > 1) putExtra(Intent.EXTRA_MIME_TYPES, filter.toTypedArray())
-            if (params?.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) {
+            if (allowMultiple) {
                 putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             }
         }
