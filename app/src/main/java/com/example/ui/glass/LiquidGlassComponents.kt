@@ -86,16 +86,21 @@ fun LiquidGlassSurface(
     val blurDp = style.blurRadiusDp.coerceIn(0f, 35f).dp
     val reflectionAlpha = style.reflection.coerceIn(0.05f, 0.80f)
 
-    // Smooth uniform matte frosted tint per mode & surface role (optional high-opacity override for menus/tabs over live webpages)
-    val surfaceTintColor = remember(style.isDark, tone, baseTranslucency, solidSurfaceAlpha) {
+    // Universal adaptive frosted glass curve driven by Settings sliders (0.05..0.85).
+    // Even at minimum slider settings, surfaces keep a clean frosted readability floor so nothing ever turns clear/plastic.
+    val sliderFraction = ((baseTranslucency - 0.05f) / 0.80f).coerceIn(0f, 1f)
+    val surfaceTintColor = remember(style.isDark, tone, sliderFraction, baseTranslucency, solidSurfaceAlpha) {
         if (solidSurfaceAlpha != null) {
-            val a = solidSurfaceAlpha.coerceIn(0.10f, 0.99f)
+            val isHeavyMenu = solidSurfaceAlpha >= 0.90f
+            val minFloor = if (isHeavyMenu) 0.72f else 0.66f
+            val maxCeil = if (isHeavyMenu) 0.97f else 0.92f
+            val a = (minFloor + (maxCeil - minFloor) * sliderFraction).coerceIn(minFloor, maxCeil)
             if (style.isDark) Color(0xFF141820).copy(alpha = a) else Color(0xFFF8FAFC).copy(alpha = a)
         } else if (style.isDark) {
             val adjustedAlpha = when (tone) {
-                GlassTone.FROSTED_LIGHT -> (baseTranslucency * 0.84f).coerceIn(0.05f, 0.78f)
-                GlassTone.FROSTED_DARK -> baseTranslucency.coerceIn(0.05f, 0.85f)
-                GlassTone.OBSIDIAN_PANEL -> (baseTranslucency + 0.14f).coerceIn(0.14f, 0.88f)
+                GlassTone.FROSTED_LIGHT -> (0.24f + 0.56f * sliderFraction).coerceIn(0.24f, 0.82f)
+                GlassTone.FROSTED_DARK -> (0.28f + 0.58f * sliderFraction).coerceIn(0.28f, 0.86f)
+                GlassTone.OBSIDIAN_PANEL -> (0.38f + 0.52f * sliderFraction).coerceIn(0.38f, 0.90f)
             }
             if (tone == GlassTone.FROSTED_LIGHT) {
                 Color(0xFF282E3A).copy(alpha = adjustedAlpha)
@@ -104,22 +109,25 @@ fun LiquidGlassSurface(
             }
         } else {
             val adjustedAlpha = when (tone) {
-                GlassTone.FROSTED_LIGHT -> (baseTranslucency + 0.10f).coerceIn(0.12f, 0.88f)
-                GlassTone.FROSTED_DARK -> (baseTranslucency + 0.06f).coerceIn(0.10f, 0.85f)
-                GlassTone.OBSIDIAN_PANEL -> (baseTranslucency + 0.18f).coerceIn(0.18f, 0.92f)
+                GlassTone.FROSTED_LIGHT -> (0.34f + 0.54f * sliderFraction).coerceIn(0.34f, 0.88f)
+                GlassTone.FROSTED_DARK -> (0.32f + 0.54f * sliderFraction).coerceIn(0.32f, 0.86f)
+                GlassTone.OBSIDIAN_PANEL -> (0.42f + 0.50f * sliderFraction).coerceIn(0.42f, 0.92f)
             }
             Color(0xFFF8FAFC).copy(alpha = adjustedAlpha)
         }
     }
 
-    val fallbackBgColor = remember(style.isDark, tone, baseTranslucency, solidSurfaceAlpha) {
+    val fallbackBgColor = remember(style.isDark, tone, sliderFraction, solidSurfaceAlpha) {
         if (solidSurfaceAlpha != null) {
-            val a = solidSurfaceAlpha.coerceIn(0.10f, 0.99f)
+            val isHeavyMenu = solidSurfaceAlpha >= 0.90f
+            val minFloor = if (isHeavyMenu) 0.76f else 0.70f
+            val maxCeil = if (isHeavyMenu) 0.98f else 0.94f
+            val a = (minFloor + (maxCeil - minFloor) * sliderFraction).coerceIn(minFloor, maxCeil)
             if (style.isDark) Color(0xFF141820).copy(alpha = a) else Color(0xFFF8FAFC).copy(alpha = a)
         } else if (style.isDark) {
-            Color(0xFF141820).copy(alpha = (baseTranslucency + 0.24f).coerceIn(0.28f, 0.90f))
+            Color(0xFF141820).copy(alpha = (0.34f + 0.56f * sliderFraction).coerceIn(0.34f, 0.90f))
         } else {
-            Color(0xFFF8FAFC).copy(alpha = (baseTranslucency + 0.22f).coerceIn(0.32f, 0.92f))
+            Color(0xFFF8FAFC).copy(alpha = (0.38f + 0.54f * sliderFraction).coerceIn(0.38f, 0.92f))
         }
     }
 
