@@ -114,19 +114,19 @@ fun BottomGlassNavBar(
     // Dual-theme balanced semi-frosted ("half-blur") glass capsule:
     // Keeps a subtle hint of the page colors underneath while keeping icons/labels crisp.
     val navSlider = ((glassStyle.translucency.coerceIn(0.05f, 0.85f) - 0.05f) / 0.80f).coerceIn(0f, 1f)
-    val navAlpha = if (isDark) (0.66f + 0.26f * navSlider) else (0.70f + 0.24f * navSlider)
-    val navFallbackAlpha = (navAlpha + 0.04f).coerceAtMost(0.96f)
-    val navBlurDp = glassStyle.blurRadiusDp.coerceIn(6f, 35f).dp
+    val navAlpha = if (isDark) (0.42f + 0.36f * navSlider) else (0.48f + 0.34f * navSlider)
+    val navFallbackAlpha = (navAlpha + 0.14f).coerceAtMost(0.92f)
+    val navBlurDp = glassStyle.blurRadiusDp.coerceIn(18f, 35f).dp
     val navTint = if (isDark) Color(0xFF0F172A).copy(alpha = navAlpha) else Color(0xFFFFFFFF).copy(alpha = navAlpha)
     val navFallback = if (isDark) Color(0xFF0F172A).copy(alpha = navFallbackAlpha) else Color(0xFFFFFFFF).copy(alpha = navFallbackAlpha)
-    val navBorder = if (isDark) Color.White.copy(alpha = glassStyle.reflection.coerceIn(0.14f, 0.45f)) else Color(0xFF0F172A).copy(alpha = (glassStyle.reflection * 0.42f).coerceIn(0.10f, 0.28f))
+    val navBorder = if (isDark) Color.White.copy(alpha = glassStyle.reflection.coerceIn(0.24f, 0.55f)) else Color(0xFF0F172A).copy(alpha = (glassStyle.reflection * 0.46f).coerceIn(0.12f, 0.30f))
     val navCapsuleShape = RoundedCornerShape(33.dp)
     val navHazeStyle = remember(navTint, navFallback, navBlurDp, isDark) {
         HazeStyle(
             backgroundColor = if (isDark) Color(0xFF0F172A) else Color(0xFFFFFFFF),
             tints = listOf(HazeTint(navTint)),
             blurRadius = navBlurDp,
-            noiseFactor = 0.03f,
+            noiseFactor = 0.045f,
             fallbackTint = HazeTint(navFallback)
         )
     }

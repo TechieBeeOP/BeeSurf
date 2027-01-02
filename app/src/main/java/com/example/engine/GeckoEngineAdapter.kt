@@ -149,7 +149,9 @@ class GeckoEngineAdapter(
         val session = GeckoSession(
             GeckoSessionSettings.Builder().usePrivateMode(isPrivate).build()
         )
-        val view = GeckoView(context)
+        val view = GeckoView(context).apply {
+            setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)
+        }
         val container = FrameLayout(context).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,

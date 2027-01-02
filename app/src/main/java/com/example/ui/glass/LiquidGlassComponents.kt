@@ -89,13 +89,22 @@ fun LiquidGlassSurface(
     // Universal adaptive frosted glass curve driven by Settings sliders (0.05..0.85).
     // Even at minimum slider settings, surfaces keep a clean frosted readability floor so nothing ever turns clear/plastic.
     val sliderFraction = ((baseTranslucency - 0.05f) / 0.80f).coerceIn(0f, 1f)
-    val surfaceTintColor = remember(style.isDark, tone, sliderFraction, baseTranslucency, solidSurfaceAlpha) {
+    val hasLiveBlur = hazeState != null && blurDp > 0.dp
+    val surfaceTintColor = remember(style.isDark, tone, sliderFraction, baseTranslucency, solidSurfaceAlpha, hasLiveBlur) {
         if (solidSurfaceAlpha != null) {
             val isHeavyMenu = solidSurfaceAlpha >= 0.90f
-            val minFloor = if (isHeavyMenu) 0.72f else 0.66f
-            val maxCeil = if (isHeavyMenu) 0.97f else 0.92f
+            val minFloor = if (hasLiveBlur) {
+                if (isHeavyMenu) 0.54f else 0.40f
+            } else {
+                if (isHeavyMenu) 0.76f else 0.68f
+            }
+            val maxCeil = if (hasLiveBlur) {
+                if (isHeavyMenu) 0.86f else 0.76f
+            } else {
+                if (isHeavyMenu) 0.96f else 0.90f
+            }
             val a = (minFloor + (maxCeil - minFloor) * sliderFraction).coerceIn(minFloor, maxCeil)
-            if (style.isDark) Color(0xFF141820).copy(alpha = a) else Color(0xFFF8FAFC).copy(alpha = a)
+            if (style.isDark) Color(0xFF121620).copy(alpha = a) else Color(0xFFF8FAFC).copy(alpha = a)
         } else if (style.isDark) {
             val adjustedAlpha = when (tone) {
                 GlassTone.FROSTED_LIGHT -> (0.24f + 0.56f * sliderFraction).coerceIn(0.24f, 0.82f)
@@ -131,35 +140,69 @@ fun LiquidGlassSurface(
         }
     }
 
-    val borderColor = remember(style.isDark, reflectionAlpha, solidSurfaceAlpha) {
-        val base = if (solidSurfaceAlpha != null) reflectionAlpha.coerceAtLeast(0.18f) else reflectionAlpha
+    val effectiveBlurDp = remember(blurDp, solidSurfaceAlpha) {
+        if (solidSurfaceAlpha != null) blurDp.coerceAtLeast(22.dp) else blurDp.coerceAtLeast(14.dp)
+    }
+    val specularBorderBrush = remember(style.isDark, reflectionAlpha, solidSurfaceAlpha) {
+        val base = if (solidSurfaceAlpha != null) reflectionAlpha.coerceAtLeast(0.28f) else reflectionAlpha.coerceAtLeast(0.22f)
         if (style.isDark) {
-            Color.White.copy(alpha = base)
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = (base * 1.15f).coerceAtMost(0.70f)),
+                    Color(0xFFBAE6FD).copy(alpha = (base * 0.45f).coerceAtMost(0.32f)),
+                    Color.White.copy(alpha = (base * 0.16f).coerceAtMost(0.18f)),
+                    Color.White.copy(alpha = (base * 0.72f).coerceAtMost(0.48f))
+                )
+            )
         } else {
-            Color.Black.copy(alpha = (base * 0.34f).coerceIn(0.08f, 0.28f))
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.92f),
+                    Color(0xFF94A3B8).copy(alpha = (base * 0.42f).coerceIn(0.12f, 0.30f)),
+                    Color(0xFF0F172A).copy(alpha = (base * 0.22f).coerceIn(0.08f, 0.18f)),
+                    Color.White.copy(alpha = 0.78f)
+                )
+            )
         }
     }
 
-    val hazeStyle = remember(surfaceTintColor, fallbackBgColor, blurDp, style.isDark) {
+    val hazeStyle = remember(surfaceTintColor, fallbackBgColor, effectiveBlurDp, style.isDark) {
         HazeStyle(
-            backgroundColor = if (style.isDark) Color(0xFF141820) else Color(0xFFF8FAFC),
+            backgroundColor = if (style.isDark) Color(0xFF121620) else Color(0xFFF8FAFC),
             tints = listOf(HazeTint(surfaceTintColor)),
-            blurRadius = blurDp,
-            noiseFactor = 0.03f,
+            blurRadius = effectiveBlurDp,
+            noiseFactor = 0.045f,
             fallbackTint = HazeTint(fallbackBgColor)
         )
     }
 
-    val glassModifier = if (solidSurfaceAlpha == null && hazeState != null && blurDp > 0.dp) {
+    val glassModifier = if (hasLiveBlur) {
         modifier
             .clip(shape)
-            .hazeEffect(state = hazeState, style = hazeStyle)
-            .border(width = borderWidth, color = borderColor, shape = shape)
+            .hazeEffect(state = hazeState!!, style = hazeStyle)
+            .background(
+                Brush.verticalGradient(
+                    colors = if (style.isDark) {
+                        listOf(
+                            Color.White.copy(alpha = (reflectionAlpha * 0.22f).coerceIn(0.04f, 0.14f)),
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.10f)
+                        )
+                    } else {
+                        listOf(
+                            Color.White.copy(alpha = 0.26f),
+                            Color.Transparent,
+                            Color(0xFF0F172A).copy(alpha = 0.03f)
+                        )
+                    }
+                )
+            )
+            .border(width = borderWidth, brush = specularBorderBrush, shape = shape)
     } else {
         modifier
             .clip(shape)
             .background(surfaceTintColor)
-            .border(width = borderWidth, color = borderColor, shape = shape)
+            .border(width = borderWidth, brush = specularBorderBrush, shape = shape)
     }
 
     Box(
