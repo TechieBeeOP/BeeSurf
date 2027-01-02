@@ -186,7 +186,7 @@ fun LiquidGlassSurface(
             backgroundColor = if (style.isDark) Color(0xFF121620) else Color(0xFFF8FAFC),
             tints = listOf(HazeTint(surfaceTintColor)),
             blurRadius = effectiveBlurDp,
-            noiseFactor = 0.045f,
+            noiseFactor = 0f,
             fallbackTint = HazeTint(fallbackBgColor)
         )
     }

@@ -131,7 +131,7 @@ fun BottomGlassNavBar(
             backgroundColor = if (isDark) Color(0xFF0F172A) else Color(0xFFFFFFFF),
             tints = listOf(HazeTint(navTint)),
             blurRadius = navBlurDp,
-            noiseFactor = 0.045f,
+            noiseFactor = 0f,
             fallbackTint = HazeTint(navFallback)
         )
     }
@@ -195,7 +195,7 @@ fun BottomGlassNavBar(
                     .clip(navCapsuleShape)
                     .then(
                         if (hazeState != null) {
-                            Modifier.hazeEffect(state = hazeState, style = navHazeStyle)
+                            Modifier.then(if (isGlassy) Modifier.hazeEffect(state = hazeState, style = navHazeStyle) else Modifier.background(navTint))
                         } else {
                             Modifier.background(navFallback)
                         }

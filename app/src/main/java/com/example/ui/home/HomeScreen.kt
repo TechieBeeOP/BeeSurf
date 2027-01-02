@@ -153,7 +153,7 @@ fun HomeScreen(
         HomeWallpaperBackdrop(
             preferences = preferences,
             blurBoost = if (isBlurredOverlayActive) 8.dp else 0.dp,
-            modifier = if (hazeState != null) Modifier.hazeSource(hazeState) else Modifier
+            modifier = if (com.example.ui.theme.LocalGlassStyle.current.isGlassyUi && hazeState != null) Modifier.hazeSource(hazeState) else Modifier
         )
 
         // 2. Main scrollable Home content respecting edge-to-edge top/bottom safe areas

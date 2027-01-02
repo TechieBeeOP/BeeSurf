@@ -690,7 +690,7 @@ fun BrowserScreen(
                     elevation = 16.dp
                 ) {
                     LazyColumn(modifier = Modifier.padding(vertical = 6.dp)) {
-                        items(suggestions) { (title, url) ->
+                        items(suggestions, key = { (title, url) -> "$title:$url" }) { (title, url) ->
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()

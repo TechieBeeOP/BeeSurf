@@ -181,7 +181,7 @@ fun SettingsScreen(
             showAtmosphericScrim = false,
             modifier = Modifier
                 .fillMaxSize()
-                .hazeSource(settingsHazeState)
+                .then(if (com.example.ui.theme.LocalGlassStyle.current.isGlassyUi) Modifier.hazeSource(settingsHazeState) else Modifier)
         )
         // Smooth translucent frosted glass overlay (16dp blur) keeping all text crisp
         Box(

@@ -127,7 +127,7 @@ fun BookmarksScreen(
         HomeWallpaperBackdrop(
             preferences = preferences,
             blurBoost = 12.dp,
-            modifier = Modifier.fillMaxSize().hazeSource(localHazeState)
+            modifier = Modifier.fillMaxSize().then(if (com.example.ui.theme.LocalGlassStyle.current.isGlassyUi) Modifier.hazeSource(localHazeState) else Modifier)
         )
         LazyColumn(
             modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
@@ -329,7 +329,7 @@ fun HistoryScreen(
         HomeWallpaperBackdrop(
             preferences = preferences,
             blurBoost = 12.dp,
-            modifier = Modifier.fillMaxSize().hazeSource(localHazeState)
+            modifier = Modifier.fillMaxSize().then(if (com.example.ui.theme.LocalGlassStyle.current.isGlassyUi) Modifier.hazeSource(localHazeState) else Modifier)
         )
         LazyColumn(
             modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
