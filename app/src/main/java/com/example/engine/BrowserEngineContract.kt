@@ -168,6 +168,9 @@ object UrlResolver {
     private val domainPattern = Regex(
         "^(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}(?::\\d+)?(?:/.*)?$"
     )
+    private val ipv4Pattern = Regex(
+        "^\\d{1,3}(?:\\.\\d{1,3}){3}(?::\\d+)?(?:/.*)?$"
+    )
 
     fun resolveInput(
         rawInput: String,
@@ -194,7 +197,7 @@ object UrlResolver {
             return if (httpsOnly && !isLocalNetworkHost(hostPart)) "https://${trimmed.removePrefix("http://")}" else trimmed
         }
 
-        if (!trimmed.contains(" ") && (domainPattern.matches(trimmed) || lower.startsWith("localhost"))) {
+        if (!trimmed.contains(" ") && (domainPattern.matches(trimmed) || ipv4Pattern.matches(trimmed) || lower.startsWith("localhost"))) {
             val hostPart = trimmed.substringBefore('/').substringBefore(':')
             val useHttps = httpsOnly && !lower.startsWith("localhost") && !isLocalNetworkHost(hostPart)
             val scheme = if (useHttps) "https://" else "http://"

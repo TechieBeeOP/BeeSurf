@@ -118,9 +118,9 @@ fun LiquidGlassSurface(
             // Non-glassy Dark Obsidian has no live blur behind cards, so keep a crisp solid-frosted
             // readability floor even when the user lowers the Translucency slider (e.g. 25%).
             val adjustedAlpha = when (tone) {
-                GlassTone.FROSTED_LIGHT -> (0.84f + 0.12f * sliderFraction).coerceIn(0.84f, 0.96f)
-                GlassTone.FROSTED_DARK -> (0.88f + 0.08f * sliderFraction).coerceIn(0.88f, 0.96f)
-                GlassTone.OBSIDIAN_PANEL -> (0.90f + 0.07f * sliderFraction).coerceIn(0.90f, 0.97f)
+                GlassTone.FROSTED_LIGHT -> (0.52f + 0.42f * sliderFraction).coerceIn(0.52f, 0.94f)
+                GlassTone.FROSTED_DARK -> (0.58f + 0.36f * sliderFraction).coerceIn(0.58f, 0.94f)
+                GlassTone.OBSIDIAN_PANEL -> (0.62f + 0.34f * sliderFraction).coerceIn(0.62f, 0.96f)
             }
             if (tone == GlassTone.FROSTED_LIGHT) {
                 Color(0xFF1F2533).copy(alpha = adjustedAlpha)
@@ -130,9 +130,9 @@ fun LiquidGlassSurface(
         } else {
             // Non-glassy Light Frost: crisp opaque-frosted base so dark text is always sharp.
             val adjustedAlpha = when (tone) {
-                GlassTone.FROSTED_LIGHT -> (0.88f + 0.08f * sliderFraction).coerceIn(0.88f, 0.96f)
-                GlassTone.FROSTED_DARK -> (0.86f + 0.10f * sliderFraction).coerceIn(0.86f, 0.96f)
-                GlassTone.OBSIDIAN_PANEL -> (0.92f + 0.06f * sliderFraction).coerceIn(0.92f, 0.98f)
+                GlassTone.FROSTED_LIGHT -> (0.56f + 0.38f * sliderFraction).coerceIn(0.56f, 0.94f)
+                GlassTone.FROSTED_DARK -> (0.54f + 0.40f * sliderFraction).coerceIn(0.54f, 0.94f)
+                GlassTone.OBSIDIAN_PANEL -> (0.64f + 0.32f * sliderFraction).coerceIn(0.64f, 0.96f)
             }
             Color(0xFFF8FAFC).copy(alpha = adjustedAlpha)
         }

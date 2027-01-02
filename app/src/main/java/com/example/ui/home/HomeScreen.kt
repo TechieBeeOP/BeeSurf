@@ -262,11 +262,12 @@ fun HomeScreen(
                 val isGlassySearch = glassStyle.isGlassyUi
                 // Exact 4-theme tuning: Dark Obsidian / Light Frost use crisp solid-frosted floor (no haze wash);
                 // Glassy Dark / Glassy Light keep live haze blur with balanced tint & specular edge.
+                val sFrac = glassStyle.translucency.coerceIn(0f, 1f)
                 val searchBarTint = when {
-                    isGlassySearch && isDarkSearch -> Color(0xFF0F172A).copy(alpha = 0.42f)
-                    isGlassySearch && !isDarkSearch -> Color(0xFFFFFFFF).copy(alpha = 0.56f)
-                    isDarkSearch -> Color(0xFF0F172A).copy(alpha = 0.90f)
-                    else -> Color(0xFFFFFFFF).copy(alpha = 0.92f)
+                    isGlassySearch && isDarkSearch -> Color(0xFF0F172A).copy(alpha = (0.28f + 0.42f * sFrac).coerceIn(0.28f, 0.70f))
+                    isGlassySearch && !isDarkSearch -> Color(0xFFFFFFFF).copy(alpha = (0.40f + 0.42f * sFrac).coerceIn(0.40f, 0.82f))
+                    isDarkSearch -> Color(0xFF0F172A).copy(alpha = (0.58f + 0.36f * sFrac).coerceIn(0.58f, 0.94f))
+                    else -> Color(0xFFFFFFFF).copy(alpha = (0.60f + 0.34f * sFrac).coerceIn(0.60f, 0.94f))
                 }
                 val searchBarFallback = searchBarTint
                 val searchBarBorder = when {
@@ -295,7 +296,7 @@ fun HomeScreen(
                     HazeStyle(
                         backgroundColor = if (isDarkSearch) Color(0xFF0F172A) else Color(0xFFFFFFFF),
                         tints = listOf(HazeTint(searchBarTint)),
-                        blurRadius = 12.dp,
+                        blurRadius = glassStyle.blurRadiusDp.coerceIn(0f, 32f).dp,
                         noiseFactor = 0.03f,
                         fallbackTint = HazeTint(searchBarFallback)
                     )

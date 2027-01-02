@@ -86,10 +86,19 @@ class DownloadService : Service() {
         if (watcher == null) {
             watcher = scope.launch {
                 var latestList: List<DownloadEntity> = emptyList()
+                var hasLoadedFromDb = false
+                var emptyGraceTicks = 0
                 val collector = launch {
-                    app.repository.downloads.collect { latestList = it }
+                    app.repository.downloads.collect {
+                        latestList = it
+                        hasLoadedFromDb = true
+                    }
                 }
                 while (true) {
+                    if (!hasLoadedFromDb) {
+                        delay(200L)
+                        continue
+                    }
                     val active = latestList.filter {
                         it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.QUEUED
                     }
@@ -97,8 +106,13 @@ class DownloadService : Service() {
                     if (active.isEmpty()) {
                         val hasPaused = latestList.any { it.status == DownloadStatus.PAUSED }
                         if (hasPaused) {
+                            emptyGraceTicks = 0
                             nm?.notify(NOTIFICATION_ID, buildIdleNotification())
                             delay(2500L)
+                        } else if (emptyGraceTicks < 5) {
+                            // Brief grace window so freshly-enqueued downloads are never cut off
+                            emptyGraceTicks += 1
+                            delay(500L)
                         } else {
                             collector.cancel()
                             ServiceCompat.stopForeground(this@DownloadService, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -106,6 +120,7 @@ class DownloadService : Service() {
                             break
                         }
                     } else {
+                        emptyGraceTicks = 0
                         nm?.notify(NOTIFICATION_ID, buildActiveNotification(active.first(), active.size))
                         delay(1000L)
                     }
