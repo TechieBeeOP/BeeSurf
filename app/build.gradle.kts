@@ -17,8 +17,8 @@ android {
     applicationId = "com.bee.surf"
     minSdk = 26
     targetSdk = 36
-    versionCode = 39
-    versionName = "5.2.3"
+    versionCode = 40
+    versionName = "5.2.4"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
