@@ -38,6 +38,21 @@
           }
           emit('accountsChanged', parsed);
         }
+      } else if (entry.method === 'wallet_requestPermissions' && Array.isArray(parsed)) {
+        const perm = parsed.find((p) => p && p.parentCapability === 'eth_accounts');
+        const caveat = perm && Array.isArray(perm.caveats)
+          ? perm.caveats.find((c) => c && c.type === 'restrictReturnedAccounts')
+          : null;
+        if (caveat && Array.isArray(caveat.value)) {
+          currentAccounts = caveat.value;
+          if (currentAccounts.length > 0) {
+            emit('connect', { chainId: currentChainId });
+          }
+          emit('accountsChanged', currentAccounts);
+        }
+      } else if (entry.method === 'wallet_switchEthereumChain' && entry.params && entry.params[0] && entry.params[0].chainId) {
+        currentChainId = String(entry.params[0].chainId);
+        emit('chainChanged', currentChainId);
       }
       entry.resolve(parsed);
     }
@@ -72,9 +87,23 @@
       if (method === 'eth_accounts') {
         return Promise.resolve(currentAccounts);
       }
+      if (method === 'wallet_getPermissions') {
+        if (currentAccounts.length > 0) {
+          return Promise.resolve([{
+            parentCapability: 'eth_accounts',
+            caveats: [{ type: 'restrictReturnedAccounts', value: currentAccounts }]
+          }]);
+        }
+        return Promise.resolve([]);
+      }
+      if (method === 'wallet_revokePermissions') {
+        currentAccounts = [];
+        emit('accountsChanged', []);
+        return Promise.resolve(null);
+      }
       const requestId = 'bs_' + (nextId++) + '_' + Date.now();
       return new Promise((resolve, reject) => {
-        pending.set(requestId, { resolve, reject, method });
+        pending.set(requestId, { resolve, reject, method, params: params || [] });
         window.postMessage({
           source: 'beesurf-web3-page',
           requestId,

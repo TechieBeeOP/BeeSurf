@@ -306,6 +306,44 @@ fun Web3WalletScreen(
         }
     }
 
+    // Group shared non-native tokens (USDT, USDC, WETH, etc.) across all chains in "All Tokens"
+    // while keeping every chain's native coin (ETH, BNB, POL, SOL, etc.) as its own row.
+    val groupedAllChainEntries = remember(allChainsTokenEntries) {
+        val natives = mutableListOf<Pair<String, WalletTokenAsset>>()
+        val grouped = linkedMapOf<String, MutableList<Pair<String, WalletTokenAsset>>>()
+        allChainsTokenEntries.forEach { pair ->
+            val asset = pair.second
+            if (asset.isNative) {
+                natives.add(pair)
+            } else {
+                val sym = asset.symbol.trim().uppercase()
+                grouped.getOrPut(sym) { mutableListOf() }.add(pair)
+            }
+        }
+        val combinedTokens = grouped.map { (sym, rows) ->
+            if (rows.size == 1) {
+                rows.first()
+            } else {
+                val totalAmt = rows.sumOf { (_, a) ->
+                    a.formattedBalance.replace(",", "").removePrefix("<").trim().toDoubleOrNull() ?: 0.0
+                }
+                val totalRaw = rows.fold(java.math.BigInteger.ZERO) { acc, (_, a) -> acc + a.rawBalance }
+                val chainLabels = rows.mapNotNull { (cid, _) ->
+                    activeNetworks.firstOrNull { it.id == cid }?.symbol
+                }.distinct().joinToString(" • ")
+                val first = rows.first().second
+                val formatted = if (totalAmt == 0.0) "0.00" else if (totalAmt < 0.0001) "<0.0001" else String.format(java.util.Locale.US, "%.4f", totalAmt).trimEnd('0').trimEnd('.')
+                rows.first().first to first.copy(
+                    id = "grouped:$sym",
+                    name = first.name.substringBefore(" (").substringBefore(" •") + " ($chainLabels)",
+                    rawBalance = totalRaw,
+                    formattedBalance = formatted
+                )
+            }
+        }
+        natives + combinedTokens
+    }
+
     // Atmospheric backdrop inspired by Aura Sky-Blue (Day) and Nova Deep Navy (Dark)
     val backdropBrush = remember(palette.isDark) {
         if (palette.isDark) {

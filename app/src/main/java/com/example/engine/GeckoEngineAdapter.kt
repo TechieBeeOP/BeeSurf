@@ -103,6 +103,7 @@ class GeckoEngineAdapter(
 
     // Runs after all properties above are initialised
     init {
+        activeAdapters.add(this)
         snifferReady = { tabs.forEach { (id, handle) -> attachSniffer(handle.session, id) } }
         web3Ready = { tabs.forEach { (id, handle) -> attachWeb3Bridge(handle.session, id) } }
         web3MessageListener = { json, sender ->
@@ -150,7 +151,7 @@ class GeckoEngineAdapter(
             GeckoSessionSettings.Builder().usePrivateMode(isPrivate).build()
         )
         val view = GeckoView(context).apply {
-            setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)
+            setViewBackend(if (useGlassyTextureBackend) GeckoView.BACKEND_TEXTURE_VIEW else GeckoView.BACKEND_SURFACE_VIEW)
         }
         val container = FrameLayout(context).apply {
             layoutParams = ViewGroup.LayoutParams(
@@ -769,6 +770,25 @@ class GeckoEngineAdapter(
             """\.xpi(\?|$|#)|addons\.mozilla\.org/firefox/downloads/""",
             RegexOption.IGNORE_CASE
         )
+
+        @Volatile
+        private var useGlassyTextureBackend: Boolean = false
+
+        private val activeAdapters = java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(java.util.WeakHashMap<GeckoEngineAdapter, Boolean>()))
+
+        fun setGlassyTextureBackend(enabled: Boolean) {
+            if (useGlassyTextureBackend == enabled) return
+            useGlassyTextureBackend = enabled
+            val targetBackend = if (enabled) GeckoView.BACKEND_TEXTURE_VIEW else GeckoView.BACKEND_SURFACE_VIEW
+            Handler(Looper.getMainLooper()).post {
+                val snapshot = synchronized(activeAdapters) { activeAdapters.toList() }
+                snapshot.forEach { adapter ->
+                    adapter.tabs.values.forEach { handle ->
+                        runCatching { handle.view.setViewBackend(targetBackend) }
+                    }
+                }
+            }
+        }
 
         fun isRuntimeAttached(): Boolean = sRuntime != null
 

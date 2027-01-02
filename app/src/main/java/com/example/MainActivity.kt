@@ -324,7 +324,9 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
     }
 
     BeeSurfTheme(
-        themeMode = AppThemeMode.fromId(preferences.themeModeId),
+        themeMode = AppThemeMode.fromId(preferences.themeModeId).also { mode ->
+            com.example.engine.GeckoEngineAdapter.setGlassyTextureBackend(mode.isGlassy)
+        },
         accentOption = AccentOption.fromId(preferences.accentColorId),
         translucency = preferences.glassTranslucency,
         blurRadiusDp = preferences.glassBlurDp,
@@ -768,7 +770,7 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                         activeDownloadsCount = activeDownloadsCount,
                         adBlockerEnabled = preferences.adBlockerEnabled,
                         desktopModeEnabled = uiState.activeTabId in uiState.desktopModeTabIds,
-                        isLightThemeMode = AppThemeMode.fromId(preferences.themeModeId) == AppThemeMode.LIGHT_FROST,
+                        isLightThemeMode = AppThemeMode.fromId(preferences.themeModeId).let { it == AppThemeMode.LIGHT_FROST || it == AppThemeMode.GLASSY_LIGHT },
                         isCurrentPageBookmarked = isCurrentPageBookmarked,
                         onDismiss = viewModel::dismissAppsDrawer,
                         onAction = { action ->

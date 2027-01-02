@@ -404,7 +404,7 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
                     dappInjectionEnabled = prefs.dappInjectionEnabled,
                     activeEvmChainIdHex = net.chainIdHex,
                     activeEvmAddress = wallet.activeAccount?.evmAddress,
-                    darkModePreferred = theme != AppThemeMode.LIGHT_FROST,
+                    darkModePreferred = theme != AppThemeMode.LIGHT_FROST && theme != AppThemeMode.GLASSY_LIGHT,
                     desktopModeEnabled = prefs.desktopModeEnabled,
                     enabledContentExtensions = exts.filter { it.isEnabled },
                     autoCaptchaEnabled = prefs.autoCaptchaEnabled,
@@ -1914,8 +1914,33 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
                 engine.resolveDAppRequest(req.tabId, req.requestId, arrJson, null)
             }
             "wallet_requestPermissions" -> {
-                val perm = JSONArray().put(JSONObject().put("parentCapability", "eth_accounts")).toString()
+                val caveats = JSONArray().put(
+                    JSONObject()
+                        .put("type", "restrictReturnedAccounts")
+                        .put("value", JSONArray().put(activeAcc.evmAddress))
+                )
+                val perm = JSONArray().put(
+                    JSONObject()
+                        .put("parentCapability", "eth_accounts")
+                        .put("caveats", caveats)
+                ).toString()
                 engine.resolveDAppRequest(req.tabId, req.requestId, perm, null)
+            }
+            "wallet_getPermissions" -> {
+                val caveats = JSONArray().put(
+                    JSONObject()
+                        .put("type", "restrictReturnedAccounts")
+                        .put("value", JSONArray().put(activeAcc.evmAddress))
+                )
+                val perm = JSONArray().put(
+                    JSONObject()
+                        .put("parentCapability", "eth_accounts")
+                        .put("caveats", caveats)
+                ).toString()
+                engine.resolveDAppRequest(req.tabId, req.requestId, perm, null)
+            }
+            "wallet_revokePermissions" -> {
+                engine.resolveDAppRequest(req.tabId, req.requestId, "null", null)
             }
             "wallet_switchEthereumChain" -> {
                 val targetHex = runCatching {

@@ -17,11 +17,17 @@ import dev.chrisbanes.haze.HazeState
 enum class AppThemeMode(val id: String, val displayLabel: String) {
     DARK_OBSIDIAN("DARK_OBSIDIAN", "Dark Obsidian"),
     LIGHT_FROST("LIGHT_FROST", "Light Frost"),
-    SYSTEM("SYSTEM", "System Adaptive"),
-    GLASSY_UI("GLASSY_UI", "Glassy UI");
+    GLASSY_LIGHT("GLASSY_LIGHT", "Glassy Light"),
+    GLASSY_DARK("GLASSY_DARK", "Glassy Dark");
+
+    val isGlassy: Boolean get() = this == GLASSY_LIGHT || this == GLASSY_DARK
 
     companion object {
-        fun fromId(id: String): AppThemeMode = entries.firstOrNull { it.id == id } ?: DARK_OBSIDIAN
+        fun fromId(id: String): AppThemeMode = when (id) {
+            "GLASSY_UI" -> GLASSY_DARK
+            "SYSTEM" -> DARK_OBSIDIAN
+            else -> entries.firstOrNull { it.id == id } ?: DARK_OBSIDIAN
+        }
     }
 }
 
@@ -48,12 +54,9 @@ fun BeeSurfTheme(
     reflection: Float = 0.22f,
     content: @Composable () -> Unit
 ) {
-    val systemDark = isSystemInDarkTheme()
     val isDark = when (themeMode) {
-        AppThemeMode.DARK_OBSIDIAN -> true
-        AppThemeMode.LIGHT_FROST -> false
-        AppThemeMode.SYSTEM -> systemDark
-        AppThemeMode.GLASSY_UI -> systemDark
+        AppThemeMode.DARK_OBSIDIAN, AppThemeMode.GLASSY_DARK -> true
+        AppThemeMode.LIGHT_FROST, AppThemeMode.GLASSY_LIGHT -> false
     }
 
     val colorScheme = if (isDark) {
@@ -99,7 +102,7 @@ fun BeeSurfTheme(
         isDark = isDark,
         accentColor = accentOption.color,
         themeDisplayLabel = themeMode.displayLabel,
-        isGlassyUi = themeMode == AppThemeMode.GLASSY_UI
+        isGlassyUi = themeMode.isGlassy
     )
 
     CompositionLocalProvider(LocalGlassStyle provides glassStyle) {

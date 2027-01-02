@@ -89,14 +89,14 @@ fun LiquidGlassSurface(
     // Universal adaptive frosted glass curve driven by Settings sliders (0.05..0.85).
     // Even at minimum slider settings, surfaces keep a clean frosted readability floor so nothing ever turns clear/plastic.
     val sliderFraction = ((baseTranslucency - 0.05f) / 0.80f).coerceIn(0f, 1f)
-    val hasLiveBlur = hazeState != null && blurDp > 0.dp
+    val hasLiveBlur = style.isGlassyUi && hazeState != null && blurDp > 0.dp
     val isGlassy = style.isGlassyUi
     val surfaceTintColor = remember(style.isDark, isGlassy, tone, sliderFraction, baseTranslucency, solidSurfaceAlpha, hasLiveBlur) {
         if (isGlassy && hasLiveBlur) {
             val isHeavyMenu = (solidSurfaceAlpha ?: 0f) >= 0.90f
             val a = when {
-                isHeavyMenu -> if (style.isDark) (0.28f + 0.30f * sliderFraction) else (0.36f + 0.30f * sliderFraction)
-                solidSurfaceAlpha != null -> if (style.isDark) (0.18f + 0.28f * sliderFraction) else (0.28f + 0.28f * sliderFraction)
+                isHeavyMenu -> if (style.isDark) (0.40f + 0.28f * sliderFraction) else (0.48f + 0.26f * sliderFraction)
+                solidSurfaceAlpha != null -> if (style.isDark) (0.24f + 0.28f * sliderFraction) else (0.34f + 0.28f * sliderFraction)
                 else -> if (style.isDark) (0.16f + 0.28f * sliderFraction) else (0.24f + 0.28f * sliderFraction)
             }.coerceIn(0.14f, 0.70f)
             if (style.isDark) Color(0xFF181C26).copy(alpha = a) else Color(0xFFFFFFFF).copy(alpha = a)
@@ -151,9 +151,9 @@ fun LiquidGlassSurface(
 
     val effectiveBlurDp = remember(blurDp, solidSurfaceAlpha, isGlassy) {
         when {
-            isGlassy -> blurDp.coerceAtLeast(30.dp)
-            solidSurfaceAlpha != null -> blurDp.coerceAtLeast(22.dp)
-            else -> blurDp.coerceAtLeast(14.dp)
+            isGlassy -> blurDp.coerceIn(16.dp, 22.dp)
+            solidSurfaceAlpha != null -> blurDp.coerceIn(12.dp, 18.dp)
+            else -> blurDp.coerceIn(8.dp, 16.dp)
         }
     }
     val specularBorderBrush = remember(style.isDark, reflectionAlpha, solidSurfaceAlpha, isGlassy) {
