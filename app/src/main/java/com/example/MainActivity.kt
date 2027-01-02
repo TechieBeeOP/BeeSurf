@@ -1307,7 +1307,7 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                com.example.ui.glass.SolarIcon(
+                                com.example.ui.glass.SolarLineDuotoneIcon(
                                     kind = com.example.ui.glass.SolarIconKind.WALLET,
                                     tint = Color(0xFFF59E0B),
                                     contentDescription = "Web3 Wallet",
@@ -1344,7 +1344,7 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                                     },
                                     modifier = Modifier.size(34.dp)
                                 ) {
-                                    com.example.ui.glass.SolarIcon(
+                                    com.example.ui.glass.SolarLineDuotoneIcon(
                                         kind = com.example.ui.glass.SolarIconKind.CLOSE,
                                         tint = if (baseGlassStyle.isDark) Color.White.copy(alpha = 0.85f) else Color(0xFF334155),
                                         contentDescription = "Close Wallet Popup",
@@ -1398,6 +1398,7 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
 
         // Draggable Floating Bubble when Web3 Wallet popup is minimized (strictly NOT a tab)
         if (isWeb3WalletPopupOpen && isWeb3WalletPopupMinimized) {
+            Box(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
@@ -1423,12 +1424,13 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                     .clickable { isWeb3WalletPopupMinimized = false },
                 contentAlignment = Alignment.Center
             ) {
-                com.example.ui.glass.SolarIcon(
+                com.example.ui.glass.SolarLineDuotoneIcon(
                     kind = com.example.ui.glass.SolarIconKind.WALLET,
                     tint = Color(0xFFF59E0B),
                     contentDescription = "Restore Web3 Wallet Popup",
                     size = 26.dp
                 )
+            }
             }
         }
 
