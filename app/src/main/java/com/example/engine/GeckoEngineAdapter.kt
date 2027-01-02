@@ -156,6 +156,7 @@ class GeckoEngineAdapter(
         val initialBackend = if (useGlassyTextureBackend) GeckoView.BACKEND_TEXTURE_VIEW else GeckoView.BACKEND_SURFACE_VIEW
         val view = GeckoView(context).apply {
             setViewBackend(initialBackend)
+            coverUntilFirstPaint(android.graphics.Color.TRANSPARENT)
         }
         val density = context.resources.displayMetrics.density
         val triggerPx = (92f * density)
@@ -1076,11 +1077,14 @@ class GeckoEngineAdapter(
                             )
                             val newView = GeckoView(oldView.context).apply {
                                 setViewBackend(targetBackend)
+                                coverUntilFirstPaint(android.graphics.Color.TRANSPARENT)
                             }
                             oldView.releaseSession()
                             parent.removeView(oldView)
                             parent.addView(newView, idx, lp)
                             newView.setSession(handle.session)
+                            newView.requestLayout()
+                            parent.invalidate()
                             handle.view = newView
                             handle.backend = targetBackend
                         }
@@ -1138,6 +1142,16 @@ class GeckoEngineAdapter(
                 },
                 { error ->
                     android.util.Log.w("GeckoEngine", "Built-in Web3 wallet extension install failed", error)
+                    Handler(Looper.getMainLooper()).post {
+                        val appCtx = sRuntime?.let { _ -> activeAdapters.firstOrNull()?.context }
+                        if (appCtx != null) {
+                            android.widget.Toast.makeText(
+                                appCtx,
+                                "Web3 ext install failed: ${error?.message ?: "unknown"}",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
                 }
             )
         }

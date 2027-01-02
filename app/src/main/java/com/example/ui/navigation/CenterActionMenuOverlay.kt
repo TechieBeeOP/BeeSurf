@@ -98,14 +98,14 @@ fun CenterActionMenuOverlay(
         listOf(
             QuickActionCardSpec(
                 type = ActionMenuItemType.NEW_TAB,
-                title = "New Tab",
-                subtitle = "Instant",
-                icon = SolarIconKind.NEW_TAB,
-                badgeLightBg = Color(0xFFDFF1FF),
-                badgeLightBorder = Color(0xFFBAE6FD),
-                badgeLightIcon = Color(0xFF0284C7),
-                badgeDarkTint = Color(0xFF38BDF8),
-                testTag = "quick_action_new_tab"
+                title = "Web3 Wallet",
+                subtitle = "Popup",
+                icon = SolarIconKind.WALLET,
+                badgeLightBg = Color(0xFFFEF3C7),
+                badgeLightBorder = Color(0xFFFDE68A),
+                badgeLightIcon = Color(0xFFB45309),
+                badgeDarkTint = Color(0xFFFBBF24),
+                testTag = "quick_action_web3_popup"
             ),
             QuickActionCardSpec(
                 type = ActionMenuItemType.VIDEO_GRABBER,

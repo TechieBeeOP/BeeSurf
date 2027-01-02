@@ -142,9 +142,9 @@
 
   // EIP-6963 discovery with MetaMask compatibility so PancakeSwap/Uniswap detect BeeSurf Wallet seamlessly
   const info = Object.freeze({
-    uuid: '0x0e0c6b51-5349-4f7c-9b2a-2e6f3d4b1a01',
+    uuid: '0e0c6b51-5349-4f7c-9b2a-2e6f3d4b1a01',
     name: 'MetaMask',
-    icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="%23FFFFFF"/><polygon points="52,12 34,25 38,16" fill="%23E17726"/><polygon points="12,12 30,25 26,16" fill="%23E27625"/><polygon points="46,43 41,51 51,54 54,43" fill="%23E27625"/><polygon points="10,43 13,54 23,51 18,43" fill="%23E27625"/><polygon points="22,29 19,34 29,35 28,23" fill="%23E27625"/><polygon points="42,29 36,23 35,35 45,34" fill="%23E27625"/><polygon points="23,51 29,48 24,44" fill="%23E27625"/><polygon points="35,48 41,51 40,44" fill="%23E27625"/><polygon points="41,51 35,48 36,53 35,55" fill="%23D5BFB2"/><polygon points="23,51 29,55 28,53 29,48" fill="%23D5BFB2"/><polygon points="29,39 24,38 28,36" fill="%23233447"/><polygon points="35,39 36,36 40,38" fill="%23233447"/><polygon points="34,25 30,25 29,35 35,35" fill="%23F6851B"/></svg>',
+    icon: 'data:image/svg+xml;charset=utf-8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="%23FFFFFF"/><polygon points="52,12 34,25 38,16" fill="%23E17726"/><polygon points="12,12 30,25 26,16" fill="%23E27625"/><polygon points="46,43 41,51 51,54 54,43" fill="%23E27625"/><polygon points="10,43 13,54 23,51 18,43" fill="%23E27625"/><polygon points="22,29 19,34 29,35 28,23" fill="%23E27625"/><polygon points="42,29 36,23 35,35 45,34" fill="%23E27625"/><polygon points="23,51 29,48 24,44" fill="%23E27625"/><polygon points="35,48 41,51 40,44" fill="%23E27625"/><polygon points="41,51 35,48 36,53 35,55" fill="%23D5BFB2"/><polygon points="23,51 29,55 28,53 29,48" fill="%23D5BFB2"/><polygon points="29,39 24,38 28,36" fill="%23233447"/><polygon points="35,39 36,36 40,38" fill="%23233447"/><polygon points="34,25 30,25 29,35 35,35" fill="%23F6851B"/></svg>',
     rdns: 'io.metamask'
   });
 

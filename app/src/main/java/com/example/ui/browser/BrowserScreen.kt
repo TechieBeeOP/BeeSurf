@@ -253,10 +253,14 @@ fun BrowserScreen(
             ?: if (baseGlassStyle.isDark) Color(0xFF121622) else Color(0xFFF6F8FC)
     }
 
+    val isGlassyNow = com.example.ui.theme.LocalGlassStyle.current.isGlassyUi
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(containerBg)
+            .then(
+                if (isGlassyNow || activeTab == null) Modifier.background(containerBg)
+                else Modifier
+            )
     ) {
         // Layer 1: Safe-Area Live Web Content Viewport acting as real-time Haze backdrop source
         Box(

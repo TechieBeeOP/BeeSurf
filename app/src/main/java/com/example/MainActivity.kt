@@ -17,6 +17,21 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -362,10 +377,18 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
         viewModel.navigateBack()
     }
 
+    val activeThemeMode = AppThemeMode.fromId(preferences.themeModeId)
+    LaunchedEffect(activeThemeMode.isGlassy) {
+        com.example.engine.GeckoEngineAdapter.setGlassyTextureBackend(activeThemeMode.isGlassy)
+    }
+
+    var isWeb3WalletPopupOpen by remember { mutableStateOf(false) }
+    var isWeb3WalletPopupMinimized by remember { mutableStateOf(false) }
+    var walletBubbleOffsetX by remember { mutableStateOf(0f) }
+    var walletBubbleOffsetY by remember { mutableStateOf(0f) }
+
     BeeSurfTheme(
-        themeMode = AppThemeMode.fromId(preferences.themeModeId).also { mode ->
-            com.example.engine.GeckoEngineAdapter.setGlassyTextureBackend(mode.isGlassy)
-        },
+        themeMode = activeThemeMode,
         accentOption = AccentOption.fromId(preferences.accentColorId),
         translucency = preferences.glassTranslucency,
         blurRadiusDp = preferences.glassBlurDp,
@@ -776,7 +799,8 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                             when (item) {
                                 ActionMenuItemType.NEW_TAB -> {
                                     viewModel.dismissActionMenu()
-                                    viewModel.createNewTab(isPrivate = false)
+                                    isWeb3WalletPopupOpen = true
+                                    isWeb3WalletPopupMinimized = false
                                 }
                                 ActionMenuItemType.VIDEO_GRABBER -> {
                                     viewModel.dismissActionMenu()
@@ -1234,6 +1258,178 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                     viewModel.saveSitePermission(host, js, cookies, adBlock)
                 }
             )
+        }
+
+        // Floating Web3 Wallet Popup Overlay (never opens or creates a browser tab)
+        if (isWeb3WalletPopupOpen && !isWeb3WalletPopupMinimized) {
+            val savedCustomNets = remember(preferences.customWeb3NetworksJson) {
+                com.example.wallet.SupportedWeb3Networks.parseCustomNetworks(preferences.customWeb3NetworksJson)
+            }
+            val savedHiddenNets = remember(preferences.hiddenWeb3NetworkIds) {
+                preferences.hiddenWeb3NetworkIds.split(",").filter { it.isNotBlank() }.toSet()
+            }
+            val savedHiddenTokens = remember(preferences.hiddenWeb3TokenIds) {
+                preferences.hiddenWeb3TokenIds.split(",").filter { it.isNotBlank() }.toSet()
+            }
+            LaunchedEffect(savedCustomNets, savedHiddenNets) {
+                com.example.wallet.SupportedWeb3Networks.syncState(savedCustomNets, savedHiddenNets)
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.50f)),
+                contentAlignment = Alignment.Center
+            ) {
+                androidx.compose.material3.Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = if (baseGlassStyle.isDark) Color(0xFF0E1320) else Color(0xFFF8FAFC),
+                    shadowElevation = 24.dp,
+                    modifier = Modifier
+                        .fillMaxWidth(0.95f)
+                        .fillMaxHeight(0.86f)
+                        .clip(RoundedCornerShape(28.dp))
+                        .border(
+                            1.dp,
+                            if (baseGlassStyle.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f),
+                            RoundedCornerShape(28.dp)
+                        )
+                ) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (baseGlassStyle.isDark) Color(0xFF141B2D) else Color(0xFFEEF2F8))
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                com.example.ui.glass.SolarIcon(
+                                    kind = com.example.ui.glass.SolarIconKind.WALLET,
+                                    tint = Color(0xFFF59E0B),
+                                    contentDescription = "Web3 Wallet",
+                                    size = 20.dp
+                                )
+                                androidx.compose.material3.Text(
+                                    text = "Web3 Wallet",
+                                    color = if (baseGlassStyle.isDark) Color.White else Color(0xFF0F172A),
+                                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                                    )
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                androidx.compose.material3.IconButton(
+                                    onClick = { isWeb3WalletPopupMinimized = true },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(14.dp)
+                                            .height(2.5.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(if (baseGlassStyle.isDark) Color.White.copy(alpha = 0.85f) else Color(0xFF334155))
+                                    )
+                                }
+                                androidx.compose.material3.IconButton(
+                                    onClick = {
+                                        isWeb3WalletPopupOpen = false
+                                        isWeb3WalletPopupMinimized = false
+                                    },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    com.example.ui.glass.SolarIcon(
+                                        kind = com.example.ui.glass.SolarIconKind.CLOSE,
+                                        tint = if (baseGlassStyle.isDark) Color.White.copy(alpha = 0.85f) else Color(0xFF334155),
+                                        contentDescription = "Close Wallet Popup",
+                                        size = 18.dp
+                                    )
+                                }
+                            }
+                        }
+                        Box(modifier = Modifier.weight(1f)) {
+                            Web3WalletScreen(
+                                walletState = walletState,
+                                activeChainId = preferences.activeWeb3ChainId,
+                                onBack = { isWeb3WalletPopupMinimized = true },
+                                onCreateWallet = viewModel::createWallet,
+                                onImportMnemonic = viewModel::importWalletMnemonic,
+                                onImportPrivateKey = viewModel::importWalletPrivateKey,
+                                onImportWatchAddress = viewModel::importWatchOnlyAddress,
+                                onUnlock = viewModel::unlockWallet,
+                                onLock = viewModel::lockWallet,
+                                onDismissNewMnemonic = viewModel::clearNewlyCreatedMnemonic,
+                                onAddAccount = viewModel::addWalletAccount,
+                                onSelectAccount = viewModel::selectWalletAccount,
+                                onSelectNetwork = viewModel::selectWeb3Network,
+                                onRefreshRpc = { viewModel.refreshWalletRpcTelemetry() },
+                                onLookupErc20Metadata = viewModel::lookupErc20Metadata,
+                                onClearErc20Lookup = viewModel::clearErc20Lookup,
+                                onAddCustomToken = viewModel::addCustomErc20Token,
+                                onRemoveCustomToken = viewModel::removeCustomErc20Token,
+                                onEstimateSendGas = viewModel::estimateSendGas,
+                                onConfirmSend = viewModel::sendEvmTransaction,
+                                onClearSendTxState = viewModel::clearSendTxState,
+                                onResetVault = viewModel::resetVault,
+                                onOpenInBrowser = { url ->
+                                    isWeb3WalletPopupMinimized = true
+                                    viewModel.openUrlOrSearch(url)
+                                },
+                                onNotify = viewModel::showMessage,
+                                hiddenNetworkIds = savedHiddenNets,
+                                hiddenTokenIds = savedHiddenTokens,
+                                onAddCustomNetwork = viewModel::addCustomWeb3Network,
+                                onRemoveNetwork = viewModel::removeOrHideWeb3Network,
+                                onRestoreDefaultNetworks = viewModel::restoreDefaultWeb3Networks,
+                                onHideToken = viewModel::hideWeb3Token,
+                                onRestoreHiddenTokens = viewModel::restoreHiddenWeb3Tokens
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Draggable Floating Bubble when Web3 Wallet popup is minimized (strictly NOT a tab)
+        if (isWeb3WalletPopupOpen && isWeb3WalletPopupMinimized) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 14.dp)
+                    .offset { IntOffset(walletBubbleOffsetX.roundToInt(), walletBubbleOffsetY.roundToInt()) }
+                    .size(56.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(
+                        if (baseGlassStyle.isDark) Color(0xEE182034) else Color(0xEEFFFFFF)
+                    )
+                    .border(
+                        1.5.dp,
+                        Color(0xFFF59E0B).copy(alpha = 0.85f),
+                        androidx.compose.foundation.shape.CircleShape
+                    )
+                    .pointerInput(Unit) {
+                        detectDragGestures { change, dragAmount ->
+                            change.consume()
+                            walletBubbleOffsetX += dragAmount.x
+                            walletBubbleOffsetY += dragAmount.y
+                        }
+                    }
+                    .clickable { isWeb3WalletPopupMinimized = false },
+                contentAlignment = Alignment.Center
+            ) {
+                com.example.ui.glass.SolarIcon(
+                    kind = com.example.ui.glass.SolarIconKind.WALLET,
+                    tint = Color(0xFFF59E0B),
+                    contentDescription = "Restore Web3 Wallet Popup",
+                    size = 26.dp
+                )
+            }
         }
 
         uiState.pendingDAppRequest?.let { req ->
