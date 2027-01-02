@@ -103,7 +103,20 @@
       }
       const requestId = 'bs_' + (nextId++) + '_' + Date.now();
       return new Promise((resolve, reject) => {
-        pending.set(requestId, { resolve, reject, method, params: params || [] });
+        const timer = setTimeout(() => {
+          if (pending.has(requestId)) {
+            pending.delete(requestId);
+            const err = new Error('Wallet request timed out');
+            err.code = 4001;
+            reject(err);
+          }
+        }, 45000);
+        pending.set(requestId, {
+          resolve: (val) => { clearTimeout(timer); resolve(val); },
+          reject: (e) => { clearTimeout(timer); reject(e); },
+          method,
+          params: params || []
+        });
         window.postMessage({
           source: 'beesurf-web3-page',
           requestId,

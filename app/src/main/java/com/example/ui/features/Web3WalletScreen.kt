@@ -1156,7 +1156,7 @@ fun Web3WalletScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         val displayedEntries = if (showAllChains) {
-                                            allChainsTokenEntries
+                                            groupedAllChainEntries
                                         } else {
                                             tokenList.map { activeNetwork.id to it }
                                         }
@@ -1182,7 +1182,7 @@ fun Web3WalletScreen(
                                     }
 
                                     val displayedEntries = if (showAllChains) {
-                                        allChainsTokenEntries
+                                        groupedAllChainEntries
                                     } else {
                                         tokenList.map { activeNetwork.id to it }
                                     }

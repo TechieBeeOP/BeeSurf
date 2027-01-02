@@ -195,16 +195,19 @@ class GeckoEngineAdapter(
                     .start()
             }
 
+            private var downAtTop = false
+
             override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-                val atTop = (lastScrollY[tabId] ?: 0) <= 2
                 when (ev.actionMasked) {
                     android.view.MotionEvent.ACTION_DOWN -> {
                         startY = ev.rawY
                         startX = ev.rawX
+                        downAtTop = (lastScrollY[tabId] ?: 0) <= 2
                         pulling = false
                         armed = false
                     }
                     android.view.MotionEvent.ACTION_MOVE -> {
+                        val atTop = downAtTop && (lastScrollY[tabId] ?: 0) <= 2
                         if (!refreshing && ev.pointerCount == 1 && atTop) {
                             val dy = ev.rawY - startY
                             val dx = kotlin.math.abs(ev.rawX - startX)
@@ -223,7 +226,7 @@ class GeckoEngineAdapter(
                                 armed = false
                                 refreshIndicator.visibility = View.GONE
                             }
-                        } else if (pulling && !atTop) {
+                        } else if (pulling && (lastScrollY[tabId] ?: 0) > 2) {
                             pulling = false
                             armed = false
                             refreshIndicator.visibility = View.GONE
@@ -463,6 +466,9 @@ class GeckoEngineAdapter(
         if (method == "wallet_getPermissions" || method == "eth_accounts") {
             return GeckoResult.fromValue(JSONObject().put("resultJson", "[]"))
         }
+        if (method == "wallet_revokePermissions") {
+            return GeckoResult.fromValue(JSONObject().put("resultJson", "null"))
+        }
         val allowed = setOf(
             "eth_requestAccounts",
             "eth_accounts",
@@ -477,7 +483,7 @@ class GeckoEngineAdapter(
                 JSONObject().put("errorMessage", "Method not supported by BeeSurf Wallet: $method")
             )
         }
-        pendingDAppResults[requestId]?.let { return it }
+        pendingDAppResults.remove(requestId)?.complete(JSONObject().put("errorMessage", "Superseded"))
         val result = GeckoResult<Any>()
         pendingDAppResults[requestId] = result
         android.os.Handler(android.os.Looper.getMainLooper()).post {

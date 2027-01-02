@@ -262,7 +262,7 @@ fun BrowserScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (hazeState != null) Modifier.hazeSource(hazeState) else Modifier)
+                .then(if (com.example.ui.theme.LocalGlassStyle.current.isGlassyUi && hazeState != null) Modifier.hazeSource(hazeState) else Modifier)
         ) {
             if (activeTab != null) {
                 key(activeTab.id) {
