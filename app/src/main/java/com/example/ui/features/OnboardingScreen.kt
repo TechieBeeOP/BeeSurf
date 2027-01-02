@@ -115,8 +115,7 @@ fun OnboardingScreen(
                             )
                         }
                         Text(
-                            text = "BeeSurf,
-Privacy First",
+                            text = "BeeSurf,\nPrivacy First",
                             color = Color.White,
                             fontSize = 34.sp,
                             lineHeight = 40.sp,
@@ -190,8 +189,7 @@ Privacy First",
                     }
                     2 -> {
                         Text(
-                            text = "Video Grabber &
-Fast Downloader",
+                            text = "Video Grabber &\nFast Downloader",
                             color = Color.White,
                             fontSize = 30.sp,
                             lineHeight = 36.sp,
@@ -209,7 +207,7 @@ Fast Downloader",
                             tint = Color(0xFFFB7185)
                         )
                         OnboardingFeatureCard(
-                            icon = SolarIconKind.DOWNLOAD,
+                            icon = SolarIconKind.DOWNLOADS,
                             title = "1DM+-Style Controls",
                             subtitle = "Rich notifications with %, speed, ETA, Pause/Stop & full file Properties.",
                             tint = Color(0xFF38BDF8)
@@ -217,8 +215,7 @@ Fast Downloader",
                     }
                     else -> {
                         Text(
-                            text = "Extensions &
-Web3 Support",
+                            text = "Extensions &\nWeb3 Support",
                             color = Color.White,
                             fontSize = 30.sp,
                             lineHeight = 36.sp,

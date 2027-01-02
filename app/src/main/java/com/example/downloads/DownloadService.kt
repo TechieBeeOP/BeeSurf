@@ -60,7 +60,7 @@ class DownloadService : Service() {
             }
             ACTION_START_ALL -> {
                 scope.launch {
-                    app.repository.observeDownloads().collect { list ->
+                    app.repository.downloads.collect { list ->
                         list.filter { it.status == DownloadStatus.PAUSED || it.status == DownloadStatus.FAILED }
                             .forEach { engine.resumeDownload(it.id) }
                         return@collect
@@ -87,7 +87,7 @@ class DownloadService : Service() {
             watcher = scope.launch {
                 var latestList: List<DownloadEntity> = emptyList()
                 val collector = launch {
-                    app.repository.observeDownloads().collect { latestList = it }
+                    app.repository.downloads.collect { latestList = it }
                 }
                 while (true) {
                     val active = latestList.filter {
