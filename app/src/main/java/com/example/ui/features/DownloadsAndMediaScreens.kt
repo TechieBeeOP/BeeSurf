@@ -1157,6 +1157,11 @@ private fun DownloadCompactRow(
                         }
                         PropRow("Name", item.fileName, copyable = true)
                         PropRow("Download link", item.sourceUrl, copyable = true)
+                        PropRow(
+                            "Download page link",
+                            item.pageUrl.ifBlank { "—" },
+                            copyable = item.pageUrl.isNotBlank()
+                        )
                         PropRow("Path", displayPath, copyable = true)
                         PropRow("Resume", if (item.supportsResume) "Yes" else "No")
                         PropRow("Size", sizeText)

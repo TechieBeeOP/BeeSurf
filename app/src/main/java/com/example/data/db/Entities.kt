@@ -53,6 +53,7 @@ data class DownloadEntity(
     @PrimaryKey val id: String,
     val fileName: String,
     val sourceUrl: String,
+    val pageUrl: String = "",
     val mimeType: String,
     val totalBytes: Long = -1L,
     val downloadedBytes: Long = 0L,

@@ -259,21 +259,21 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(6.dp))
                 val searchBarShape = RoundedCornerShape(30.dp)
                 val isDarkSearch = glassStyle.isDark
-                // Dark: same deep navy glass as before. Light: soft white glass matching the bottom nav.
-                val searchBarTint = if (isDarkSearch) {
-                    Color(0xFF0F172A).copy(alpha = 0.84f)
-                } else {
-                    Color(0xFFFFFFFF).copy(alpha = 0.88f)
+                val isGlassySearch = glassStyle.isGlassyUi
+                // Exact 4-theme tuning: Dark Obsidian / Light Frost use crisp solid-frosted floor (no haze wash);
+                // Glassy Dark / Glassy Light keep live haze blur with balanced tint & specular edge.
+                val searchBarTint = when {
+                    isGlassySearch && isDarkSearch -> Color(0xFF0F172A).copy(alpha = 0.42f)
+                    isGlassySearch && !isDarkSearch -> Color(0xFFFFFFFF).copy(alpha = 0.56f)
+                    isDarkSearch -> Color(0xFF0F172A).copy(alpha = 0.90f)
+                    else -> Color(0xFFFFFFFF).copy(alpha = 0.92f)
                 }
-                val searchBarFallback = if (isDarkSearch) {
-                    Color(0xFF0F172A).copy(alpha = 0.90f)
-                } else {
-                    Color(0xFFFFFFFF).copy(alpha = 0.92f)
-                }
-                val searchBarBorder = if (isDarkSearch) {
-                    Color.White.copy(alpha = 0.24f)
-                } else {
-                    Color(0xFF0F172A).copy(alpha = 0.12f)
+                val searchBarFallback = searchBarTint
+                val searchBarBorder = when {
+                    isGlassySearch && isDarkSearch -> Color.White.copy(alpha = 0.28f)
+                    isGlassySearch && !isDarkSearch -> Color.White.copy(alpha = 0.72f)
+                    isDarkSearch -> Color.White.copy(alpha = 0.18f)
+                    else -> Color(0xFF0F172A).copy(alpha = 0.10f)
                 }
                 val searchTextColor = if (isDarkSearch) Color(0xFFF8FAFC) else Color(0xFF0F172A)
                 val searchHintColor = if (isDarkSearch) {
@@ -307,7 +307,7 @@ fun HomeScreen(
                         .height(60.dp)
                         .clip(searchBarShape)
                         .then(
-                            if (hazeState != null) {
+                            if (isGlassySearch && hazeState != null) {
                                 Modifier.hazeEffect(state = hazeState, style = searchBarHazeStyle)
                             } else {
                                 Modifier.background(searchBarFallback)

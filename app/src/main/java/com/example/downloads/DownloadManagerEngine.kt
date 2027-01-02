@@ -175,6 +175,7 @@ class DownloadManagerEngine(
             id = id,
             fileName = targetFile.name,
             sourceUrl = url,
+            pageUrl = effectiveHeaders.referer,
             mimeType = resolvedMime,
             status = DownloadStatus.QUEUED,
             localPath = targetFile.absolutePath,
