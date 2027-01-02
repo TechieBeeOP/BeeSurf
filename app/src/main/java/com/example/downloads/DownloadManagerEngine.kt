@@ -608,6 +608,51 @@ class DownloadManagerEngine(
         }
 
         runSingleStreamTransfer(entity, headers, file, resumeExisting, note)
+
+        val pairedAudioUrl = transferMetaById[entity.id]?.audioTrackUrl
+        if (!pairedAudioUrl.isNullOrBlank() && file.exists() && file.length() > 0L) {
+            try {
+                repository.upsertDownload(
+                    entity.copy(
+                        status = DownloadStatus.DOWNLOADING,
+                        errorMessage = "Downloading audio track..."
+                    )
+                )
+                val tempAudio = File(hlsStagingDir, "${entity.id}_audio.m4a").apply { parentFile?.mkdirs() }
+                val audioReq = MediaStreamInspector.buildRequest(pairedAudioUrl, headers).build()
+                httpClient.newCall(audioReq).execute().use { resp ->
+                    if (!resp.isSuccessful) throw IllegalStateException("Audio HTTP ${resp.code}")
+                    resp.body?.byteStream()?.use { inp ->
+                        tempAudio.outputStream().use { out -> inp.copyTo(out) }
+                    }
+                }
+                repository.upsertDownload(
+                    entity.copy(
+                        status = DownloadStatus.DOWNLOADING,
+                        errorMessage = "Merging video & audio..."
+                    )
+                )
+                val mergedTmp = File(hlsStagingDir, "${entity.id}_merged.mp4")
+                val muxRes = VideoAudioMuxer.muxToMp4(file, tempAudio, mergedTmp)
+                if (muxRes.success && mergedTmp.exists() && mergedTmp.length() > 0L) {
+                    if (file.exists()) file.delete()
+                    mergedTmp.renameTo(file)
+                    repository.upsertDownload(
+                        entity.copy(
+                            totalBytes = file.length(),
+                            downloadedBytes = file.length(),
+                            status = DownloadStatus.COMPLETED,
+                            localPath = file.absolutePath,
+                            errorMessage = null
+                        )
+                    )
+                }
+                runCatching { tempAudio.delete() }
+                runCatching { mergedTmp.delete() }
+            } catch (_: Throwable) {
+                // Keep downloaded video file intact if audio muxing fails
+            }
+        }
     }
 
     private data class RangeProbe(val totalBytes: Long)

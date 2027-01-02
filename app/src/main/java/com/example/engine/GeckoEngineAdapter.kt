@@ -1113,7 +1113,7 @@ class GeckoEngineAdapter(
         }
 
         private fun installBuiltInWeb3Wallet(runtime: GeckoRuntime) {
-            runtime.webExtensionController.ensureBuiltIn(WEB3_WALLET_URI, "beesurf-web3-wallet@beesurf.local").accept(
+            runtime.webExtensionController.installBuiltIn(WEB3_WALLET_URI).accept(
                 { extension ->
                     extension?.setMessageDelegate(object : WebExtension.MessageDelegate {
                         override fun onMessage(

@@ -30,9 +30,27 @@
 
   connectNativePort();
 
+  function normalizeStreamUrl(rawUrl) {
+    try {
+      const u = new URL(rawUrl);
+      const host = u.hostname.toLowerCase();
+      // YouTube videoplayback: strip byte-range chunk params to recover full stream URL
+      if (host.includes("googlevideo.com") && u.pathname.includes("/videoplayback")) {
+        ["range", "rn", "rbuf", "alr", "ump", "srfvp"].forEach((k) => u.searchParams.delete(k));
+        return u.toString();
+      }
+      // Facebook / Instagram DASH CDN: strip bytestart/byteend to get full stream URL
+      if (host.includes("fbcdn.net") || host.includes("cdninstagram.com")) {
+        ["bytestart", "byteend"].forEach((k) => u.searchParams.delete(k));
+        return u.toString();
+      }
+    } catch (_e) {}
+    return rawUrl;
+  }
+
   function reportCandidate(payload) {
     if (!payload || !payload.url || typeof payload.url !== "string") return;
-    const url = payload.url.trim();
+    const url = normalizeStreamUrl(payload.url.trim());
     if (!/^https?:\/\//i.test(url)) return;
     if (seenUrls.has(url) && !payload.force) return;
     seenUrls.add(url);
@@ -76,7 +94,8 @@
         if (hdr && hdr.value) contentType = hdr.value;
       }
 
-      if (MEDIA_EXT_RE.test(url) || MEDIA_TYPE_RE.test(contentType)) {
+      const isAdaptiveStream = /googlevideo\.com\/videoplayback/i.test(url) || ((/fbcdn\.net|cdninstagram\.com/i.test(url)) && MEDIA_TYPE_RE.test(contentType));
+      if (isAdaptiveStream || MEDIA_EXT_RE.test(url) || MEDIA_TYPE_RE.test(contentType)) {
         if (/\.ts(\?|$|#)/i.test(url) || /\.m4s(\?|$|#)/i.test(url)) return;
         reportCandidate({
           url: url,
