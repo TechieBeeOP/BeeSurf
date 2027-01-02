@@ -153,7 +153,102 @@ class GeckoEngineAdapter(
         val view = GeckoView(context).apply {
             setViewBackend(if (useGlassyTextureBackend) GeckoView.BACKEND_TEXTURE_VIEW else GeckoView.BACKEND_SURFACE_VIEW)
         }
-        val container = FrameLayout(context).apply {
+        val density = context.resources.displayMetrics.density
+        val triggerPx = (92f * density)
+        val maxPullPx = (130f * density)
+        val restingTopPx = (18f * density)
+        val indicatorSizePx = (40f * density).toInt()
+        val indicatorPadPx = (8f * density).toInt()
+
+        val refreshIndicator = android.widget.ProgressBar(context).apply {
+            isIndeterminate = true
+            visibility = View.GONE
+            elevation = 16f * density
+            setPadding(indicatorPadPx, indicatorPadPx, indicatorPadPx, indicatorPadPx)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(android.graphics.Color.argb(235, 255, 255, 255))
+                setStroke((1f * density).toInt().coerceAtLeast(1), android.graphics.Color.argb(40, 15, 23, 42))
+            }
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#2563EB"))
+        }
+
+        val container = object : FrameLayout(context) {
+            private var startY = 0f
+            private var startX = 0f
+            private var pulling = false
+            private var armed = false
+            private var refreshing = false
+
+            private fun hideIndicator() {
+                refreshing = false
+                armed = false
+                pulling = false
+                refreshIndicator.animate()
+                    .translationY(-indicatorSizePx.toFloat())
+                    .alpha(0f)
+                    .setDuration(180L)
+                    .withEndAction {
+                        refreshIndicator.visibility = View.GONE
+                        refreshIndicator.alpha = 1f
+                    }
+                    .start()
+            }
+
+            override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+                val atTop = (lastScrollY[tabId] ?: 0) <= 2
+                when (ev.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        startY = ev.rawY
+                        startX = ev.rawX
+                        pulling = false
+                        armed = false
+                    }
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        if (!refreshing && ev.pointerCount == 1 && atTop) {
+                            val dy = ev.rawY - startY
+                            val dx = kotlin.math.abs(ev.rawX - startX)
+                            if (dy > 20f * density && dy > dx * 1.4f) {
+                                pulling = true
+                                val pull = (dy * 0.55f).coerceAtMost(maxPullPx)
+                                refreshIndicator.visibility = View.VISIBLE
+                                refreshIndicator.alpha = (pull / triggerPx).coerceIn(0.25f, 1f)
+                                refreshIndicator.translationY = -indicatorSizePx + pull + restingTopPx
+                                val sc = 0.72f + 0.28f * (pull / triggerPx).coerceIn(0f, 1f)
+                                refreshIndicator.scaleX = sc
+                                refreshIndicator.scaleY = sc
+                                armed = pull >= triggerPx
+                            } else if (pulling && dy <= 4f * density) {
+                                pulling = false
+                                armed = false
+                                refreshIndicator.visibility = View.GONE
+                            }
+                        } else if (pulling && !atTop) {
+                            pulling = false
+                            armed = false
+                            refreshIndicator.visibility = View.GONE
+                        }
+                    }
+                    android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                        if (pulling && armed && !refreshing && ev.actionMasked == android.view.MotionEvent.ACTION_UP) {
+                            refreshing = true
+                            pulling = false
+                            armed = false
+                            refreshIndicator.visibility = View.VISIBLE
+                            refreshIndicator.alpha = 1f
+                            refreshIndicator.scaleX = 1f
+                            refreshIndicator.scaleY = 1f
+                            refreshIndicator.animate().translationY(restingTopPx).setDuration(150L).start()
+                            runCatching { session.reload() }
+                            postDelayed({ hideIndicator() }, 1200L)
+                        } else if (pulling) {
+                            hideIndicator()
+                        }
+                    }
+                }
+                return super.dispatchTouchEvent(ev)
+            }
+        }.apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -164,6 +259,12 @@ class GeckoEngineAdapter(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT
                 )
+            )
+            addView(
+                refreshIndicator,
+                FrameLayout.LayoutParams(indicatorSizePx, indicatorSizePx).apply {
+                    gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
+                }
             )
         }
 
