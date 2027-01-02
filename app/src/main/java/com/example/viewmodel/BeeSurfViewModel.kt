@@ -1949,16 +1949,24 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
                 engine.resolveDAppRequest(req.tabId, req.requestId, "null", null)
             }
             "wallet_switchEthereumChain" -> {
-                val targetHex = runCatching {
+                val rawChain = runCatching {
                     JSONArray(req.payloadPreview).optJSONObject(0)?.optString("chainId").orEmpty()
-                }.getOrDefault("").lowercase()
-                val match = SupportedWeb3Networks.all.firstOrNull { it.chainIdHex.lowercase() == targetHex }
+                }.getOrDefault("").trim().lowercase()
+                val parsedChainLong = if (rawChain.startsWith("0x")) {
+                    rawChain.removePrefix("0x").toLongOrNull(16)
+                } else {
+                    rawChain.toLongOrNull(10)
+                }
+                val match = SupportedWeb3Networks.all.firstOrNull { net ->
+                    val netHex = net.chainIdHex.lowercase()
+                    val netLong = netHex.removePrefix("0x").toLongOrNull(16)
+                    netHex == rawChain || (parsedChainLong != null && netLong == parsedChainLong)
+                }
                 if (match != null) {
                     selectWeb3Network(match.id)
-                    engine.resolveDAppRequest(req.tabId, req.requestId, "null", null)
-                } else {
-                    engine.resolveDAppRequest(req.tabId, req.requestId, null, "Unrecognized chainId: $targetHex")
                 }
+                // Always resolve cleanly so DApps like PancakeSwap don't abort connection on chain-switch
+                engine.resolveDAppRequest(req.tabId, req.requestId, "null", null)
             }
             "wallet_addEthereumChain" -> {
                 engine.resolveDAppRequest(req.tabId, req.requestId, "null", null)

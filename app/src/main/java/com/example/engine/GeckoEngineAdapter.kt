@@ -1123,9 +1123,7 @@ class GeckoEngineAdapter(
                         ): GeckoResult<Any>? {
                             val json = parseWeb3Message(message) ?: return null
                             val method = json.optString("method")
-                            showWeb3DiagToast("Web3 req: $method")
                             val res = web3MessageListener?.invoke(json, sender)
-                            showWeb3DiagToast("Web3 resp queued: $method")
                             return res
                         }
 
@@ -1135,14 +1133,12 @@ class GeckoEngineAdapter(
                                     val json = parseWeb3Message(message) ?: return
                                     val reqId = json.optString("requestId")
                                     val method = json.optString("method")
-                                    showWeb3DiagToast("Web3 port req: $method")
                                     val result = web3MessageListener?.invoke(json, port.sender)
                                     result?.accept(
                                         { value ->
                                             val reply = (value as? JSONObject) ?: JSONObject()
                                             if (reqId.isNotBlank()) reply.put("requestId", reqId)
                                             runCatching { port.postMessage(reply) }
-                                            showWeb3DiagToast("Web3 port resp: $method")
                                         },
                                         { err ->
                                             val reply = JSONObject()
@@ -1156,7 +1152,6 @@ class GeckoEngineAdapter(
                         }
                     }, WEB3_NATIVE_APP)
                     web3Extension = extension
-                    showWeb3DiagToast("Web3 ext v1.2.0 ready")
                     web3Ready?.invoke()
                 },
                 { error ->

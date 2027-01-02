@@ -95,14 +95,18 @@ object MediaStreamInspector {
                 lower.contains(".m3u8?") || lower.contains("format=m3u8") ||
                 (lower.contains("/hls/") && lower.contains("m3u8")) -> CandidateKind.HLS
 
-            path.endsWith(".mp4") || path.endsWith(".m4v") || path.endsWith(".webm") ||
+            (lower.contains("googlevideo.com/videoplayback") &&
+                (lower.contains("mime=audio") || lower.contains("mime%3daudio"))) ||
+                path.endsWith(".mp3") || path.endsWith(".m4a") || path.endsWith(".aac") ||
+                path.endsWith(".ogg") || path.endsWith(".flac") ||
+                lower.contains(".mp3?") || lower.contains(".m4a?") ||
+                lower.contains("mime=audio") || lower.contains("mime%3daudio") -> CandidateKind.DIRECT_AUDIO
+
+            lower.contains("googlevideo.com/videoplayback") ||
+                path.endsWith(".mp4") || path.endsWith(".m4v") || path.endsWith(".webm") ||
                 path.endsWith(".mkv") || path.endsWith(".mov") ||
                 lower.contains(".mp4?") || lower.contains(".webm?") ||
-                lower.contains("mime=video") -> CandidateKind.DIRECT_VIDEO
-
-            path.endsWith(".mp3") || path.endsWith(".m4a") || path.endsWith(".aac") ||
-                path.endsWith(".ogg") || path.endsWith(".flac") ||
-                lower.contains(".mp3?") || lower.contains(".m4a?") -> CandidateKind.DIRECT_AUDIO
+                lower.contains("mime=video") || lower.contains("mime%3dvideo") -> CandidateKind.DIRECT_VIDEO
 
             else -> CandidateKind.IGNORE
         }
