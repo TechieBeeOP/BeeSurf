@@ -90,7 +90,8 @@ data class UserPreferences(
     val autoCaptchaEnabled: Boolean = true,
     val captchaSolverApiKey: String = "",
     val browserMenuOrderCsv: String = "",
-    val browserMenuHiddenCsv: String = ""
+    val browserMenuHiddenCsv: String = "",
+    val onboardingCompleted: Boolean = false
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -128,6 +129,7 @@ class UserPreferencesRepository(private val context: Context) {
         val CUSTOM_RPC_URL = stringPreferencesKey("custom_rpc_url")
         val DAPP_INJECTION = booleanPreferencesKey("dapp_injection")
         val WALLET_LOCK_MIN = intPreferencesKey("wallet_lock_min")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val DESKTOP_MODE = booleanPreferencesKey("desktop_mode")
         val MAX_CONCURRENT_DL = intPreferencesKey("max_concurrent_downloads")
         val DL_PARTS_PER_FILE = intPreferencesKey("download_parts_per_file")
@@ -177,6 +179,7 @@ class UserPreferencesRepository(private val context: Context) {
             customRpcUrl = p[Keys.CUSTOM_RPC_URL] ?: "",
             dappInjectionEnabled = p[Keys.DAPP_INJECTION] ?: true,
             walletAutoLockMinutes = p[Keys.WALLET_LOCK_MIN] ?: 5,
+            onboardingCompleted = p[Keys.ONBOARDING_COMPLETED] ?: false,
             desktopModeEnabled = p[Keys.DESKTOP_MODE] ?: false,
             maxConcurrentDownloads = (p[Keys.MAX_CONCURRENT_DL] ?: 2).coerceIn(1, 6),
             downloadPartsPerFile = (p[Keys.DL_PARTS_PER_FILE] ?: 8).coerceIn(1, 16),
@@ -305,6 +308,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun updateWalletAutoLockMinutes(minutes: Int) {
         context.beeSurfDataStore.edit { it[Keys.WALLET_LOCK_MIN] = minutes.coerceIn(1, 60) }
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.beeSurfDataStore.edit { it[Keys.ONBOARDING_COMPLETED] = completed }
     }
 
     suspend fun updateDesktopModeEnabled(enabled: Boolean) {

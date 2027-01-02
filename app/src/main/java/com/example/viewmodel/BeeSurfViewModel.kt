@@ -1160,6 +1160,7 @@ class BeeSurfViewModel(application: Application) : AndroidViewModel(application)
     fun updateProfileName(name: String) = viewModelScope.launch { repository.preferences.updateProfileName(name) }
     fun updateProfileAvatarUri(uri: String) = viewModelScope.launch { repository.preferences.updateProfileAvatarUri(uri) }
     fun updateAdBlockerEnabled(enabled: Boolean) = viewModelScope.launch { repository.preferences.updateAdBlockerEnabled(enabled) }
+    fun completeOnboarding() = viewModelScope.launch { repository.preferences.setOnboardingCompleted(true) }
 
     fun toggleAdBlockerLive() {
         viewModelScope.launch {

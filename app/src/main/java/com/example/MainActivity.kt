@@ -192,9 +192,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleExternalIntent(intent: Intent?) {
-        val dataUrl = intent?.dataString
-        if (intent?.action == Intent.ACTION_VIEW && !dataUrl.isNullOrBlank() && UrlResolver.isSafeBrowsableUrl(dataUrl)) {
+        if (intent == null) return
+        val dataUrl = intent.dataString
+        if (intent.action == Intent.ACTION_VIEW && !dataUrl.isNullOrBlank() && UrlResolver.isSafeBrowsableUrl(dataUrl)) {
             viewModel.openUrlOrSearch(dataUrl, openInNewTab = true)
+        } else if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            val shared = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+            if (shared.isNotEmpty()) {
+                val urlMatch = Regex("https?://\\S+").find(shared)?.value
+                val target = urlMatch ?: shared
+                viewModel.openUrlOrSearch(target, openInNewTab = true)
+            }
         }
     }
 }
@@ -1439,6 +1447,14 @@ private fun BeeSurfAppRoot(viewModel: BeeSurfViewModel) {
                 request = req,
                 onApprove = viewModel::approveDAppRequest,
                 onReject = viewModel::rejectDAppRequest
+            )
+        }
+
+        if (!preferences.onboardingCompleted) {
+            com.example.ui.features.OnboardingScreen(
+                adBlockerEnabled = preferences.adBlockerEnabled,
+                onToggleAdBlocker = viewModel::updateAdBlockerEnabled,
+                onComplete = viewModel::completeOnboarding
             )
         }
         }

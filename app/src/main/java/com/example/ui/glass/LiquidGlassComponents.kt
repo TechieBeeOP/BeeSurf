@@ -115,21 +115,24 @@ fun LiquidGlassSurface(
             val a = (minFloor + (maxCeil - minFloor) * sliderFraction).coerceIn(minFloor, maxCeil)
             if (style.isDark) Color(0xFF121620).copy(alpha = a) else Color(0xFFF8FAFC).copy(alpha = a)
         } else if (style.isDark) {
+            // Non-glassy Dark Obsidian has no live blur behind cards, so keep a crisp solid-frosted
+            // readability floor even when the user lowers the Translucency slider (e.g. 25%).
             val adjustedAlpha = when (tone) {
-                GlassTone.FROSTED_LIGHT -> (0.24f + 0.56f * sliderFraction).coerceIn(0.24f, 0.82f)
-                GlassTone.FROSTED_DARK -> (0.28f + 0.58f * sliderFraction).coerceIn(0.28f, 0.86f)
-                GlassTone.OBSIDIAN_PANEL -> (0.38f + 0.52f * sliderFraction).coerceIn(0.38f, 0.90f)
+                GlassTone.FROSTED_LIGHT -> (0.84f + 0.12f * sliderFraction).coerceIn(0.84f, 0.96f)
+                GlassTone.FROSTED_DARK -> (0.88f + 0.08f * sliderFraction).coerceIn(0.88f, 0.96f)
+                GlassTone.OBSIDIAN_PANEL -> (0.90f + 0.07f * sliderFraction).coerceIn(0.90f, 0.97f)
             }
             if (tone == GlassTone.FROSTED_LIGHT) {
-                Color(0xFF282E3A).copy(alpha = adjustedAlpha)
+                Color(0xFF1F2533).copy(alpha = adjustedAlpha)
             } else {
-                Color(0xFF141820).copy(alpha = adjustedAlpha)
+                Color(0xFF121620).copy(alpha = adjustedAlpha)
             }
         } else {
+            // Non-glassy Light Frost: crisp opaque-frosted base so dark text is always sharp.
             val adjustedAlpha = when (tone) {
-                GlassTone.FROSTED_LIGHT -> (0.34f + 0.54f * sliderFraction).coerceIn(0.34f, 0.88f)
-                GlassTone.FROSTED_DARK -> (0.32f + 0.54f * sliderFraction).coerceIn(0.32f, 0.86f)
-                GlassTone.OBSIDIAN_PANEL -> (0.42f + 0.50f * sliderFraction).coerceIn(0.42f, 0.92f)
+                GlassTone.FROSTED_LIGHT -> (0.88f + 0.08f * sliderFraction).coerceIn(0.88f, 0.96f)
+                GlassTone.FROSTED_DARK -> (0.86f + 0.10f * sliderFraction).coerceIn(0.86f, 0.96f)
+                GlassTone.OBSIDIAN_PANEL -> (0.92f + 0.06f * sliderFraction).coerceIn(0.92f, 0.98f)
             }
             Color(0xFFF8FAFC).copy(alpha = adjustedAlpha)
         }
@@ -143,9 +146,9 @@ fun LiquidGlassSurface(
             val a = (minFloor + (maxCeil - minFloor) * sliderFraction).coerceIn(minFloor, maxCeil)
             if (style.isDark) Color(0xFF141820).copy(alpha = a) else Color(0xFFF8FAFC).copy(alpha = a)
         } else if (style.isDark) {
-            Color(0xFF141820).copy(alpha = (0.34f + 0.56f * sliderFraction).coerceIn(0.34f, 0.90f))
+            Color(0xFF121620).copy(alpha = (0.88f + 0.08f * sliderFraction).coerceIn(0.88f, 0.96f))
         } else {
-            Color(0xFFF8FAFC).copy(alpha = (0.38f + 0.54f * sliderFraction).coerceIn(0.38f, 0.92f))
+            Color(0xFFF8FAFC).copy(alpha = (0.90f + 0.07f * sliderFraction).coerceIn(0.90f, 0.97f))
         }
     }
 

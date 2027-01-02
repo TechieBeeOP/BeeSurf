@@ -474,6 +474,20 @@ object HlsDownloadProcessor {
      * Publishes a completed file into public Downloads/BeeSurf using scoped MediaStore on Android 10+
      * (zero storage permissions required, Google Play Policy compliant) so Gallery & Files immediately index it.
      */
+    private fun resolveCategorySubfolder(fileName: String, mimeType: String): String {
+        val ext = fileName.substringAfterLast('.', "").lowercase()
+        val mime = mimeType.lowercase()
+        return when {
+            ext in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "svg", "heic", "avif") || mime.startsWith("image/") -> "Images"
+            ext in setOf("mp4", "mkv", "avi", "mov", "webm", "flv", "3gp", "ts", "m3u8", "wmv") || mime.startsWith("video/") -> "Videos"
+            ext in setOf("mp3", "m4a", "wav", "flac", "aac", "ogg", "opus", "wma") || mime.startsWith("audio/") -> "Audio"
+            ext in setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz") || mime.contains("zip") || mime.contains("rar") || mime.contains("compressed") -> "Compressed"
+            ext in setOf("apk", "xapk", "apkm", "apks", "exe", "msi", "dmg") || mime.contains("android.package-archive") -> "Programs"
+            ext in setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv", "epub", "rtf") || mime.startsWith("text/") || mime == "application/pdf" -> "Documents"
+            else -> "Others"
+        }
+    }
+
     fun exportToPublicDownloads(
         context: Context,
         sourceFile: File,
@@ -487,7 +501,7 @@ object HlsDownloadProcessor {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, displayName)
                 put(MediaStore.Downloads.MIME_TYPE, mimeType.ifBlank { "application/octet-stream" })
-                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/BeeSurf")
+                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/BeeSurf/${resolveCategorySubfolder(displayName, mimeType)}")
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
             val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)

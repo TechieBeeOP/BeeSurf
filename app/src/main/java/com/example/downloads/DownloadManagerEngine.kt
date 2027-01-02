@@ -541,7 +541,7 @@ class DownloadManagerEngine(
             result.finalFile.absolutePath
         }
 
-        val savedNote = if (exportedUri != null) "Saved to Downloads/BeeSurf" else null
+        val savedNote = if (exportedUri != null) "Saved to Downloads/BeeSurf/${categorySubfolder(result.finalFileName, result.finalMimeType)}" else null
         repository.upsertDownload(
             entity.copy(
                 fileName = result.finalFileName,
@@ -869,7 +869,7 @@ class DownloadManagerEngine(
         } else {
             file.absolutePath
         }
-        val savedNote = if (exportedUri != null) "Saved to Downloads/BeeSurf" else null
+        val savedNote = if (exportedUri != null) "Saved to Downloads/BeeSurf/${categorySubfolder(entity.fileName, entity.mimeType)}" else null
 
         repository.upsertDownload(
             entity.copy(
@@ -1051,6 +1051,20 @@ class DownloadManagerEngine(
         val net = cm.activeNetwork ?: return false
         val caps = cm.getNetworkCapabilities(net) ?: return false
         return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+    }
+
+    private fun categorySubfolder(fileName: String, mimeType: String): String {
+        val ext = fileName.substringAfterLast('.', "").lowercase()
+        val mime = mimeType.lowercase()
+        return when {
+            ext in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "svg", "heic", "avif") || mime.startsWith("image/") -> "Images"
+            ext in setOf("mp4", "mkv", "avi", "mov", "webm", "flv", "3gp", "ts", "m3u8", "wmv") || mime.startsWith("video/") -> "Videos"
+            ext in setOf("mp3", "m4a", "wav", "flac", "aac", "ogg", "opus", "wma") || mime.startsWith("audio/") -> "Audio"
+            ext in setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz") || mime.contains("zip") || mime.contains("rar") || mime.contains("compressed") -> "Compressed"
+            ext in setOf("apk", "xapk", "apkm", "apks", "exe", "msi", "dmg") || mime.contains("android.package-archive") -> "Programs"
+            ext in setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv", "epub", "rtf") || mime.startsWith("text/") || mime == "application/pdf" -> "Documents"
+            else -> "Others"
+        }
     }
 
     private fun sanitizeFileName(name: String): String {

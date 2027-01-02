@@ -10,6 +10,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -948,7 +950,11 @@ private fun DownloadCompactRow(
     onOpen: () -> Unit,
     onShare: () -> Unit
 ) {
+    val rowContext = LocalContext.current
     var rowMenuOpen by remember { mutableStateOf(false) }
+    var showPropertiesDialog by remember { mutableStateOf(false) }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var renameDraft by remember(item.fileName) { mutableStateOf(item.fileName) }
     val solarIcon = if (item.mimeType.startsWith("video/")) SolarIconKind.VIDEO else SolarIconKind.DOWNLOADS
     val progress = if (item.totalBytes > 0) {
         (item.downloadedBytes.toFloat() / item.totalBytes.toFloat()).coerceIn(0f, 1f)
@@ -1040,6 +1046,20 @@ private fun DownloadCompactRow(
                             text = { Text("Share", color = LightTextPrimary) },
                             onClick = { rowMenuOpen = false; onShare() }
                         )
+                        DropdownMenuItem(
+                            text = { Text("Open folder", color = LightTextPrimary) },
+                            onClick = {
+                                rowMenuOpen = false
+                                runCatching {
+                                    val folderIntent = android.content.Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)
+                                    rowContext.startActivity(folderIntent)
+                                }
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Redownload", color = LightTextPrimary) },
+                            onClick = { rowMenuOpen = false; onResume() }
+                        )
                     } else if (item.status == DownloadStatus.DOWNLOADING || item.status == DownloadStatus.QUEUED) {
                         DropdownMenuItem(
                             text = { Text("Pause", color = LightTextPrimary) },
@@ -1055,13 +1075,146 @@ private fun DownloadCompactRow(
                             onClick = { rowMenuOpen = false; onResume() }
                         )
                     }
+                    DropdownMenuItem(
+                        text = { Text("Copy download link", color = LightTextPrimary) },
+                        onClick = {
+                            rowMenuOpen = false
+                            val cm = rowContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                            cm?.setPrimaryClip(android.content.ClipData.newPlainText("Download URL", item.sourceUrl))
+                            android.widget.Toast.makeText(rowContext, "Link copied", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Rename file", color = LightTextPrimary) },
+                        onClick = {
+                            rowMenuOpen = false
+                            renameDraft = item.fileName
+                            showRenameDialog = true
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Properties", color = LightTextPrimary, fontWeight = FontWeight.Medium) },
+                        onClick = {
+                            rowMenuOpen = false
+                            showPropertiesDialog = true
+                        }
+                    )
                     HorizontalDivider(color = Color(0xFF0F172A).copy(alpha = 0.08f))
                     DropdownMenuItem(
-                        text = { Text("Delete record", color = StatusDangerRed) },
+                        text = { Text("Remove", color = StatusDangerRed) },
                         onClick = { rowMenuOpen = false; onDelete() }
                     )
                 }
             }
+        }
+
+        if (showPropertiesDialog) {
+            val dateFmt = remember { java.text.SimpleDateFormat("MMM dd, yyyy hh:mm a", java.util.Locale.US) }
+            val addedText = remember(item.createdAt) { dateFmt.format(java.util.Date(item.createdAt)) }
+            val sizeText = if (item.totalBytes > 0) "${formatBytes(item.totalBytes)} (${item.totalBytes} bytes)" else "Unknown"
+            val finText = "${formatBytes(item.downloadedBytes)} (${item.downloadedBytes} bytes)"
+            val speedText = if (item.speedBytesPerSec > 0) "${formatBytes(item.speedBytesPerSec)}/s" else "—"
+            val displayPath = item.localPath.ifBlank { "/storage/emulated/0/Download/BeeSurf" }
+            AlertDialog(
+                onDismissRequest = { showPropertiesDialog = false },
+                containerColor = Color.White,
+                title = { Text("Properties!", color = LightTextPrimary, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.verticalScroll(rememberScrollState())
+                    ) {
+                        @Composable
+                        fun PropRow(label: String, value: String) {
+                            Row(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = label,
+                                    color = LightTextSecondary,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.width(100.dp)
+                                )
+                                Text(
+                                    text = value,
+                                    color = LightTextPrimary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        PropRow("Name", item.fileName)
+                        PropRow("Download link", item.sourceUrl)
+                        PropRow("Path", displayPath)
+                        PropRow("Resume", if (item.supportsResume) "Yes" else "No")
+                        PropRow("Size", sizeText)
+                        PropRow("Finished", finText)
+                        PropRow("Speed", speedText)
+                        PropRow("Date added", addedText)
+                        PropRow("Status", item.status)
+                    }
+                },
+                dismissButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (item.status == DownloadStatus.COMPLETED) {
+                            TextButton(onClick = { showPropertiesDialog = false; onShare() }) {
+                                Text("SHARE", color = accent, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        TextButton(onClick = { showPropertiesDialog = false }) {
+                            Text("CLOSE", color = LightTextSecondary, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                },
+                confirmButton = {
+                    if (item.status == DownloadStatus.COMPLETED) {
+                        TextButton(onClick = { showPropertiesDialog = false; onOpen() }) {
+                            Text("OPEN", color = accent, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            )
+        }
+
+        if (showRenameDialog) {
+            AlertDialog(
+                onDismissRequest = { showRenameDialog = false },
+                containerColor = Color.White,
+                title = { Text("Rename file", color = LightTextPrimary, fontWeight = FontWeight.Bold) },
+                text = {
+                    OutlinedTextField(
+                        value = renameDraft,
+                        onValueChange = { renameDraft = it },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                dismissButton = {
+                    TextButton(onClick = { showRenameDialog = false }) {
+                        Text("Cancel", color = LightTextSecondary)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val trimmed = renameDraft.trim()
+                        if (trimmed.isNotEmpty() && item.localPath.isNotBlank()) {
+                            val oldFile = java.io.File(item.localPath)
+                            if (oldFile.exists()) {
+                                val target = java.io.File(oldFile.parentFile, trimmed)
+                                val ok = runCatching { oldFile.renameTo(target) }.getOrDefault(false)
+                                android.widget.Toast.makeText(
+                                    rowContext,
+                                    if (ok) "Renamed to $trimmed" else "Rename failed",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                android.widget.Toast.makeText(rowContext, "File not found on disk", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        showRenameDialog = false
+                    }) {
+                        Text("Rename", color = accent, fontWeight = FontWeight.Bold)
+                    }
+                }
+            )
         }
 
         if (item.status == DownloadStatus.DOWNLOADING || item.status == DownloadStatus.PAUSED) {
