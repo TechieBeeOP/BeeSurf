@@ -121,7 +121,7 @@ fun BottomGlassNavBar(
         if (isDark) (0.42f + 0.36f * navSlider) else (0.48f + 0.34f * navSlider)
     }
     val navFallbackAlpha = (navAlpha + 0.14f).coerceAtMost(0.92f)
-    val navBlurDp = if (isGlassy) glassStyle.blurRadiusDp.coerceIn(16f, 22f).dp else 0.dp
+    val navBlurDp = if (isGlassy) glassStyle.blurRadiusDp.coerceIn(8f, 12f).dp else 0.dp
     val navTint = if (isDark) Color(0xFF141824).copy(alpha = navAlpha) else Color(0xFFFFFFFF).copy(alpha = navAlpha)
     val navFallback = if (isDark) Color(0xFF141824).copy(alpha = navFallbackAlpha) else Color(0xFFFFFFFF).copy(alpha = navFallbackAlpha)
     val navBorder = if (isDark) Color.White.copy(alpha = if (isGlassy) glassStyle.reflection.coerceIn(0.42f, 0.72f) else glassStyle.reflection.coerceIn(0.24f, 0.55f)) else Color(0xFF0F172A).copy(alpha = (glassStyle.reflection * 0.46f).coerceIn(0.12f, 0.30f))

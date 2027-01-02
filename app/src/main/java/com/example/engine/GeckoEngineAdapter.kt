@@ -153,7 +153,7 @@ class GeckoEngineAdapter(
         val session = GeckoSession(
             GeckoSessionSettings.Builder().usePrivateMode(isPrivate).build()
         )
-        val initialBackend = if (useGlassyTextureBackend) GeckoView.BACKEND_TEXTURE_VIEW else GeckoView.BACKEND_SURFACE_VIEW
+        val initialBackend = GeckoView.BACKEND_TEXTURE_VIEW
         val view = GeckoView(context).apply {
             setViewBackend(initialBackend)
             coverUntilFirstPaint(android.graphics.Color.TRANSPARENT)
@@ -286,6 +286,7 @@ class GeckoEngineAdapter(
                 val allowMultiple = prompt.type == GeckoSession.PromptDelegate.FilePrompt.Type.MULTIPLE
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     val opened = FileUploadBridge.openForGecko(
+                        context = context,
                         acceptTypes = prompt.mimeTypes,
                         allowMultiple = allowMultiple
                     ) { uris ->
@@ -1059,38 +1060,9 @@ class GeckoEngineAdapter(
         private val activeAdapters = java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(java.util.WeakHashMap<GeckoEngineAdapter, Boolean>()))
 
         fun setGlassyTextureBackend(enabled: Boolean) {
-            if (useGlassyTextureBackend == enabled) return
-            useGlassyTextureBackend = enabled
-            val targetBackend = if (enabled) GeckoView.BACKEND_TEXTURE_VIEW else GeckoView.BACKEND_SURFACE_VIEW
-            Handler(Looper.getMainLooper()).post {
-                val snapshot = synchronized(activeAdapters) { activeAdapters.toList() }
-                snapshot.forEach { adapter ->
-                    adapter.tabs.values.forEach { handle ->
-                        runCatching {
-                            val oldView = handle.view
-                            if (handle.backend == targetBackend) return@runCatching
-                            val parent = handle.container
-                            val idx = parent.indexOfChild(oldView).coerceAtLeast(0)
-                            val lp = oldView.layoutParams ?: FrameLayout.LayoutParams(
-                                FrameLayout.LayoutParams.MATCH_PARENT,
-                                FrameLayout.LayoutParams.MATCH_PARENT
-                            )
-                            val newView = GeckoView(oldView.context).apply {
-                                setViewBackend(targetBackend)
-                                coverUntilFirstPaint(android.graphics.Color.TRANSPARENT)
-                            }
-                            oldView.releaseSession()
-                            parent.removeView(oldView)
-                            parent.addView(newView, idx, lp)
-                            newView.setSession(handle.session)
-                            newView.requestLayout()
-                            parent.invalidate()
-                            handle.view = newView
-                            handle.backend = targetBackend
-                        }
-                    }
-                }
-            }
+            // Keep GeckoView permanently on BACKEND_TEXTURE_VIEW across all 4 themes so
+            // Dark Obsidian and Light Frost never render a black screen inside Jetpack Compose.
+            useGlassyTextureBackend = true
         }
 
         fun isRuntimeAttached(): Boolean = sRuntime != null
@@ -1125,7 +1097,7 @@ class GeckoEngineAdapter(
         }
 
         private fun installBuiltInWeb3Wallet(runtime: GeckoRuntime) {
-            runtime.webExtensionController.installBuiltIn(WEB3_WALLET_URI).accept(
+            runtime.webExtensionController.ensureBuiltIn(WEB3_WALLET_URI, "beesurf-web3-wallet@beesurf.local").accept(
                 { extension ->
                     extension?.setMessageDelegate(object : WebExtension.MessageDelegate {
                         override fun onMessage(

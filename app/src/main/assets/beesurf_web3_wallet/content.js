@@ -26,8 +26,9 @@
 
     try {
       let response = null;
+      // Call native bridge directly first for lowest latency and zero background-page drops
       try {
-        response = await browser.runtime.sendMessage(payload);
+        response = await browser.runtime.sendNativeMessage('beesurf_web3', payload);
       } catch (_) {}
       const hasValidResult = response && (
         (response.resultJson !== undefined && response.resultJson !== null) ||
@@ -35,11 +36,11 @@
       );
       if (!hasValidResult) {
         try {
-          response = await browser.runtime.sendNativeMessage('beesurf_web3', payload);
-        } catch (nativeErr) {
+          response = await browser.runtime.sendMessage(payload);
+        } catch (bgErr) {
           response = {
             resultJson: null,
-            errorMessage: nativeErr && nativeErr.message ? nativeErr.message : 'Native bridge unavailable'
+            errorMessage: bgErr && bgErr.message ? bgErr.message : 'Native wallet bridge unavailable'
           };
         }
       }
