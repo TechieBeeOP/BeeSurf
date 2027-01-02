@@ -237,13 +237,13 @@ fun HomeScreen(
                                 .testTag("home_settings_button")
                                 .clickable(role = Role.Button, onClick = onOpenSettings),
                             shape = CircleShape,
-                            tone = GlassTone.FROSTED_DARK,
+                            tone = if (glassStyle.isDark) GlassTone.FROSTED_DARK else GlassTone.FROSTED_LIGHT,
                             elevation = 8.dp
                         ) {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 SolarLineDuotoneIcon(
                                     kind = SolarIconKind.SETTINGS,
-                                    tint = GlassWhite,
+                                    tint = if (glassStyle.isDark) GlassWhite else Color(0xFF0F172A),
                                     contentDescription = stringResource(R.string.cd_open_settings),
                                     size = 24.dp,
                                     strokeWidth = 1.5.dp
@@ -261,14 +261,14 @@ fun HomeScreen(
                 val isDarkSearch = glassStyle.isDark
                 // Dark: same deep navy glass as before. Light: soft white glass matching the bottom nav.
                 val searchBarTint = if (isDarkSearch) {
-                    Color(0xFF0F172A).copy(alpha = 0.35f)
+                    Color(0xFF0F172A).copy(alpha = 0.84f)
                 } else {
-                    Color(0xFFFFFFFF).copy(alpha = 0.55f)
+                    Color(0xFFFFFFFF).copy(alpha = 0.88f)
                 }
                 val searchBarFallback = if (isDarkSearch) {
-                    Color(0xFF0F172A).copy(alpha = 0.52f)
+                    Color(0xFF0F172A).copy(alpha = 0.90f)
                 } else {
-                    Color(0xFFFFFFFF).copy(alpha = 0.60f)
+                    Color(0xFFFFFFFF).copy(alpha = 0.92f)
                 }
                 val searchBarBorder = if (isDarkSearch) {
                     Color.White.copy(alpha = 0.24f)

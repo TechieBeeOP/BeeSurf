@@ -1125,8 +1125,22 @@ private fun DownloadCompactRow(
                         modifier = Modifier.verticalScroll(rememberScrollState())
                     ) {
                         @Composable
-                        fun PropRow(label: String, value: String) {
-                            Row(modifier = Modifier.fillMaxWidth()) {
+                        fun PropRow(label: String, value: String, copyable: Boolean = false) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (copyable && value.isNotBlank()) {
+                                            Modifier.clickable {
+                                                val cm = rowContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                                cm?.setPrimaryClip(android.content.ClipData.newPlainText(label, value))
+                                                android.widget.Toast.makeText(rowContext, "Copied $label", android.widget.Toast.LENGTH_SHORT).show()
+                                            }
+                                        } else Modifier
+                                    )
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
                                 Text(
                                     text = label,
                                     color = LightTextSecondary,
@@ -1134,16 +1148,16 @@ private fun DownloadCompactRow(
                                     modifier = Modifier.width(100.dp)
                                 )
                                 Text(
-                                    text = value,
-                                    color = LightTextPrimary,
+                                    text = if (copyable) "$value  ⧉" else value,
+                                    color = if (copyable) accent else LightTextPrimary,
                                     style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
                         }
-                        PropRow("Name", item.fileName)
-                        PropRow("Download link", item.sourceUrl)
-                        PropRow("Path", displayPath)
+                        PropRow("Name", item.fileName, copyable = true)
+                        PropRow("Download link", item.sourceUrl, copyable = true)
+                        PropRow("Path", displayPath, copyable = true)
                         PropRow("Resume", if (item.supportsResume) "Yes" else "No")
                         PropRow("Size", sizeText)
                         PropRow("Finished", finText)

@@ -156,4 +156,9 @@
 
   window.addEventListener('eip6963:requestProvider', announce);
   announce();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', announce, { once: true });
+  }
+  window.addEventListener('load', announce, { once: true });
+  setTimeout(announce, 500);
 })();

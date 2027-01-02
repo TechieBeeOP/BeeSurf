@@ -1096,6 +1096,22 @@ class GeckoEngineAdapter(
             )
         }
 
+        private fun parseWeb3Message(message: Any): JSONObject? = when (message) {
+            is JSONObject -> message
+            is Map<*, *> -> JSONObject(message.entries.associate { (k, v) -> k.toString() to v })
+            is String -> runCatching { JSONObject(message) }.getOrNull()
+            else -> null
+        }
+
+        private fun showWeb3DiagToast(text: String) {
+            Handler(Looper.getMainLooper()).post {
+                val appCtx = activeAdapters.firstOrNull()?.context
+                if (appCtx != null) {
+                    android.widget.Toast.makeText(appCtx, text, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
         private fun installBuiltInWeb3Wallet(runtime: GeckoRuntime) {
             runtime.webExtensionController.ensureBuiltIn(WEB3_WALLET_URI, "beesurf-web3-wallet@beesurf.local").accept(
                 { extension ->
@@ -1105,11 +1121,42 @@ class GeckoEngineAdapter(
                             message: Any,
                             sender: WebExtension.MessageSender
                         ): GeckoResult<Any>? {
-                            val json = message as? JSONObject ?: return null
-                            return web3MessageListener?.invoke(json, sender)
+                            val json = parseWeb3Message(message) ?: return null
+                            val method = json.optString("method")
+                            showWeb3DiagToast("Web3 req: $method")
+                            val res = web3MessageListener?.invoke(json, sender)
+                            showWeb3DiagToast("Web3 resp queued: $method")
+                            return res
+                        }
+
+                        override fun onConnect(port: WebExtension.Port) {
+                            port.setDelegate(object : WebExtension.PortDelegate {
+                                override fun onPortMessage(message: Any, port: WebExtension.Port) {
+                                    val json = parseWeb3Message(message) ?: return
+                                    val reqId = json.optString("requestId")
+                                    val method = json.optString("method")
+                                    showWeb3DiagToast("Web3 port req: $method")
+                                    val result = web3MessageListener?.invoke(json, port.sender)
+                                    result?.accept(
+                                        { value ->
+                                            val reply = (value as? JSONObject) ?: JSONObject()
+                                            if (reqId.isNotBlank()) reply.put("requestId", reqId)
+                                            runCatching { port.postMessage(reply) }
+                                            showWeb3DiagToast("Web3 port resp: $method")
+                                        },
+                                        { err ->
+                                            val reply = JSONObject()
+                                            if (reqId.isNotBlank()) reply.put("requestId", reqId)
+                                            reply.put("errorMessage", err?.message ?: "Bridge error")
+                                            runCatching { port.postMessage(reply) }
+                                        }
+                                    )
+                                }
+                            })
                         }
                     }, WEB3_NATIVE_APP)
                     web3Extension = extension
+                    showWeb3DiagToast("Web3 ext v1.2.0 ready")
                     web3Ready?.invoke()
                 },
                 { error ->

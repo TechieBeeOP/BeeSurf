@@ -1112,6 +1112,8 @@ class DownloadManagerEngine(
         completed: Boolean,
         subText: String? = null
     ) {
+        // Active progress notifications are owned by DownloadService (rich % | Size | Speed | ETA + PAUSE/STOP)
+        if (!completed) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 context,

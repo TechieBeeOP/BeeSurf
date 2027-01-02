@@ -797,10 +797,15 @@ private fun ExpandableSettingsCategory(
     content: @Composable () -> Unit
 ) {
     val rotation by animateFloatAsState(targetValue = if (expanded) 180f else 0f, label = "chevron")
-    val expandedBg = if (isDark) {
-        Color(0xFF0F172A).copy(alpha = 0.44f)
+    val collapsedBg = if (isDark) {
+        Color(0xFF0F172A).copy(alpha = 0.84f)
     } else {
-        Color(0xFFFFFFFF).copy(alpha = 0.56f)
+        Color(0xFFFFFFFF).copy(alpha = 0.88f)
+    }
+    val expandedBg = if (isDark) {
+        Color(0xFF0F172A).copy(alpha = 0.90f)
+    } else {
+        Color(0xFFFFFFFF).copy(alpha = 0.94f)
     }
 
     Column(
@@ -808,7 +813,7 @@ private fun ExpandableSettingsCategory(
             .widthIn(max = 600.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(if (expanded) expandedBg else Color.Transparent)
+            .background(if (expanded) expandedBg else collapsedBg)
     ) {
         Row(
             modifier = Modifier
