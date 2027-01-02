@@ -17,7 +17,8 @@ import dev.chrisbanes.haze.HazeState
 enum class AppThemeMode(val id: String, val displayLabel: String) {
     DARK_OBSIDIAN("DARK_OBSIDIAN", "Dark Obsidian"),
     LIGHT_FROST("LIGHT_FROST", "Light Frost"),
-    SYSTEM("SYSTEM", "System Adaptive");
+    SYSTEM("SYSTEM", "System Adaptive"),
+    GLASSY_UI("GLASSY_UI", "Glassy UI");
 
     companion object {
         fun fromId(id: String): AppThemeMode = entries.firstOrNull { it.id == id } ?: DARK_OBSIDIAN
@@ -31,7 +32,8 @@ data class GlassStyle(
     val reflection: Float = 0.22f,
     val isDark: Boolean = true,
     val accentColor: Color = AccentPeriwinkle,
-    val themeDisplayLabel: String = "Dark Obsidian"
+    val themeDisplayLabel: String = "Dark Obsidian",
+    val isGlassyUi: Boolean = false
 )
 
 val LocalGlassStyle = staticCompositionLocalOf { GlassStyle() }
@@ -51,6 +53,7 @@ fun BeeSurfTheme(
         AppThemeMode.DARK_OBSIDIAN -> true
         AppThemeMode.LIGHT_FROST -> false
         AppThemeMode.SYSTEM -> systemDark
+        AppThemeMode.GLASSY_UI -> systemDark
     }
 
     val colorScheme = if (isDark) {
@@ -95,7 +98,8 @@ fun BeeSurfTheme(
         reflection = reflection.coerceIn(0.05f, 0.80f),
         isDark = isDark,
         accentColor = accentOption.color,
-        themeDisplayLabel = themeMode.displayLabel
+        themeDisplayLabel = themeMode.displayLabel,
+        isGlassyUi = themeMode == AppThemeMode.GLASSY_UI
     )
 
     CompositionLocalProvider(LocalGlassStyle provides glassStyle) {

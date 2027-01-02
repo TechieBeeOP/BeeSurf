@@ -326,7 +326,8 @@ fun SettingsScreen(
                                         val next = when (themeMode) {
                                             AppThemeMode.DARK_OBSIDIAN -> AppThemeMode.LIGHT_FROST
                                             AppThemeMode.LIGHT_FROST -> AppThemeMode.SYSTEM
-                                            AppThemeMode.SYSTEM -> AppThemeMode.DARK_OBSIDIAN
+                                            AppThemeMode.SYSTEM -> AppThemeMode.GLASSY_UI
+                                            AppThemeMode.GLASSY_UI -> AppThemeMode.DARK_OBSIDIAN
                                         }
                                         onThemeModeChange(next.id)
                                     }
